@@ -1,5 +1,5 @@
 /**
- * Suche: Live-Suche (debounced) nach Filmen und Episoden.
+ * Suche: Live-Suche (debounced) nach Filmen, Serien und Episoden.
  *
  * Zwei Modi:
  *  - Auf dem Handy: Ergebnisse mit Cover, ein Tipp startet die Wiedergabe auf dem Zielgerät.
@@ -8,7 +8,8 @@
  *    kleines Steuerkreuz zum Auswählen.
  */
 
-import { $, h, debounce, itemSubtitle, toast, showError } from '../ui.js';
+import { ApiError } from '../api.js';
+import { $, h, debounce, holdRepeat, itemSubtitle, toast, showError } from '../ui.js';
 import { saveConfig } from '../storage.js';
 
 const MIN_CHARS = 2;
@@ -85,18 +86,35 @@ export function initSearchView(app) {
 
     return h(
       'button',
-      { type: 'button', class: 'item', 'aria-label': `${item.Name} abspielen`, onClick: () => play(item) },
+      {
+        type: 'button',
+        class: 'item',
+        'aria-label': item.Type === 'Series' ? `${item.Name}: nächste Folge abspielen` : `${item.Name} abspielen`,
+        onClick: () => play(item),
+      },
       poster,
       h('span', { class: 'item__title', text: item.Name }),
       h('span', { class: 'item__sub', text: itemSubtitle(item) }),
     );
   }
 
-  async function play(item) {
+  /** Bei einer Serie die nächste ungesehene Folge (sonst die erste), bei allem anderen der Titel selbst. */
+  async function playable(item) {
+    if (item.Type !== 'Series') return item;
+    const userId = app.config.userId ?? app.session?.UserId;
+    const episode =
+      (await app.api.getNextUp(item.Id, userId))?.Items?.[0] ?? (await app.api.getEpisodes(item.Id, userId))?.Items?.[0];
+    if (!episode) throw new ApiError('Zu dieser Serie gibt es keine Folge zum Abspielen.');
+    return episode;
+  }
+
+  async function play(found) {
     try {
+      if (!app.session) return void (await app.withTarget(() => {})); // weist auf das fehlende Zielgerät hin
+      const item = await playable(found);
       const started = await app.withTarget((id) => app.api.play(id, item.Id));
       if (!started) return;
-      toast(`▶︎ ${item.Name} – auf ${app.session.DeviceName}`);
+      toast(`▶︎ ${item.Type === 'Episode' ? itemSubtitle(item) : item.Name} – auf ${app.session.DeviceName}`);
       app.show('remote');
     } catch (err) {
       showError(err);
@@ -139,7 +157,7 @@ export function initSearchView(app) {
     tvMode = available && tvSwitch.checked;
     tvPanel.hidden = !tvMode;
     results.hidden = tvMode;
-    input.placeholder = tvMode ? 'Auf dem Fernseher suchen' : 'Filme und Episoden suchen';
+    input.placeholder = tvMode ? 'Auf dem Fernseher suchen' : 'Filme, Serien und Episoden suchen';
 
     const term = input.value.trim();
     if (tvMode) {
@@ -170,11 +188,12 @@ export function initSearchView(app) {
   });
 
   // Steuerkreuz zum Auswählen der Ergebnisse auf dem Fernseher
+  const pressTv = (button) => app.withTarget((id) => app.api.sendGeneralCommand(id, button.dataset.cmd)).catch(showError);
   tvPanel.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-cmd]');
-    if (!button) return;
-    app.withTarget((id) => app.api.sendGeneralCommand(id, button.dataset.cmd)).catch(showError);
+    if (button) pressTv(button);
   });
+  holdRepeat(tvPanel, 'button[data-cmd^="Move"]', pressTv);
 
   // ---------- Eingabe ----------
 

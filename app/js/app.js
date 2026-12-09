@@ -134,7 +134,11 @@ const app = {
     $('#topbar').hidden = !WITH_TOPBAR.includes(name);
     $('#tabbar').hidden = !WITH_TABBAR.includes(name);
     document.querySelectorAll('.tab').forEach((tab) => {
-      tab.classList.toggle('is-active', tab.dataset.tab === name);
+      const current = tab.dataset.tab === name;
+      tab.classList.toggle('is-active', current);
+      // Auch für Screenreader erkennbar, welcher Bereich offen ist.
+      if (current) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
     });
 
     this.currentView = name;
@@ -169,14 +173,20 @@ function createApi(serverUrl, token) {
 
 function updateDeviceChip() {
   $('#device-name').textContent = app.session?.DeviceName ?? app.config.targetName ?? 'Kein Gerät gewählt';
-  if (!app.session) setOnline(null);
+  setOnline(app.session ? online : null);
 }
 
+let online = null;
+
 /** Statuspunkt: true = online, false = offline, null = unbekannt. */
-function setOnline(online) {
+function setOnline(value) {
+  online = value;
   const dot = $('#device-status');
   dot.classList.toggle('is-online', online === true);
   dot.classList.toggle('is-offline', online === false);
+  // Der Punkt ist nur eine Farbe – den Zustand auch als Text nennen (Screenreader).
+  const status = online === true ? ', verbunden' : online === false ? ', nicht erreichbar' : '';
+  $('#btn-change-device').setAttribute('aria-label', `Zielgerät wechseln – ${$('#device-name').textContent}${status}`);
 }
 
 // ---------- Kopplung (QR-Code / Deep-Link) ----------

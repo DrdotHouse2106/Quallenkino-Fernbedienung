@@ -7,6 +7,12 @@ Die Einträge unter einer Versionsnummer erscheinen beim Release automatisch in 
 
 - Neu: Einschlaf-Timer (15, 30, 45, 60, 90 Min. oder „Bis zum Ende der Folge“). Das Plugin führt ihn am Server – er greift auch, wenn das Handy schläft oder die Fernbedienung geschlossen ist. Ohne Plugin läuft er nur in der App, mit Hinweis
 - Neu: Ton und Untertitel des laufenden Titels wählen, Taste „Nächste Folge“
+- Fortschrittsbalken lässt sich ziehen; die Zeitanzeige läuft zwischen den Abfragen weiter
+- Gehaltene Tasten wiederholen (Steuerkreuz, 10 Sekunden vor/zurück)
+- Am Computer steuern die Tasten: Pfeile, Eingabe, Rücktaste/Esc, Leertaste (Wiedergabe/Pause), `+`/`-` (Lautstärke), `M` (Stumm)
+- Suche findet auch Serien; ein Tipp spielt die nächste ungesehene Folge
+- Behoben: Die Symbole für Wiedergabe/Pause und Stumm wechseln jetzt mit dem Zustand
+- Barrierefreiheit: sichtbarer Fokusrahmen bei Tastaturbedienung, aktiver Bereich und Verbindungszustand werden Vorleseprogrammen angesagt, Tasten nennen ihren Zustand
 - Verbindungsabbruch ist sichtbar: Hinweis „Keine Verbindung“ in der Fernbedienung, es wird automatisch in wachsenden Abständen neu versucht (2, 4, 8, höchstens 15 Sekunden) oder sofort per „Jetzt versuchen“
 - Anfragen an den Server haben ein Zeitlimit (10 Sekunden) und hängen nicht mehr endlos
 - Die laufende Aktualisierung überlappt sich nicht mehr: Die nächste Abfrage startet erst, wenn die vorige beendet ist

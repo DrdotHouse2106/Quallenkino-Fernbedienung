@@ -3,9 +3,18 @@
  * eine laufend aktualisierte „Läuft gerade“-Anzeige.
  */
 
-import { ApiError, TICKS_PER_SECOND } from '../api.js';
-import { $, h, formatTicks, itemSubtitle, throttle, toast, showError } from '../ui.js';
-import { retryDelay, sleepAction, sleepFromServer, sleepLabel, streamOptions, supportsCommand } from '../logic.js';
+import { ApiError } from '../api.js';
+import { $, h, formatTicks, holdRepeat, itemSubtitle, throttle, toast, showError } from '../ui.js';
+import {
+  estimatePosition,
+  retryDelay,
+  seekTarget,
+  sleepAction,
+  sleepFromServer,
+  sleepLabel,
+  streamOptions,
+  supportsCommand,
+} from '../logic.js';
 
 const POLL_INTERVAL = 2000;
 
@@ -13,12 +22,14 @@ export function initRemoteView(app) {
   const view = $('#view-remote');
   const slider = $('#volume');
   const volumeValue = $('#volume-value');
+  const seekSlider = $('#np-seek');
+  const playButton = $('#btn-playpause');
+  const muteButton = $('#btn-mute');
 
   const np = {
     art: $('#np-art'),
     title: $('#np-title'),
     sub: $('#np-sub'),
-    progress: $('#np-progress'),
     pos: $('#np-pos'),
     dur: $('#np-dur'),
   };
@@ -37,49 +48,87 @@ export function initRemoteView(app) {
 
   // ---------- Tasten (ein Listener für alle Buttons) ----------
 
-  view.addEventListener('click', (event) => {
-    const button = event.target.closest('button');
-    if (!button) return;
-    const { cmd, play, seek } = button.dataset;
+  const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 
+  function press(button) {
+    const { cmd, play, seek } = button.dataset;
     if (cmd) {
       run((id) => app.api.sendGeneralCommand(id, cmd));
     } else if (play) {
-      if (play === 'PlayPause') setPaused(!$('#ico-pause').hidden);
+      if (play === 'PlayPause') setPaused(!paused);
       run((id) => app.api.playstate(id, play)).then(() => setTimeout(() => active && refresh(), 500));
     } else if (seek) {
-      run(() => seekBy(Number(seek)));
+      seekBy(Number(seek));
     }
+  }
+
+  view.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    press(button);
+    // Mit der Maus geklickte Tasten behalten den Fokus nicht – sonst würde die Leertaste sie erneut auslösen.
+    if (event.detail && finePointer.matches) button.blur();
   });
 
-  /** Zeitpunkt der letzten Aktualisierung von app.session (für die Positionsschätzung). */
-  let sessionUpdatedAt = 0;
+  // Gehaltene Tasten wiederholen: Steuerkreuz und Spulen.
+  holdRepeat(view, 'button[data-cmd^="Move"], button[data-seek]', press);
 
-  /**
-   * Springt relativ zur aktuellen Position vor bzw. zurück. Die Position stammt aus der laufenden
-   * Aktualisierung (höchstens 2 s alt, um die vergangene Zeit ergänzt) – so genügt eine einzige Anfrage.
-   */
-  async function seekBy(seconds) {
-    let session = app.session;
-    if (!session?.PlayState || Date.now() - sessionUpdatedAt > 5000) {
-      session = await app.resolveSession();
-      sessionUpdatedAt = Date.now();
-    }
-    const item = session?.NowPlayingItem;
-    if (!item) throw new ApiError('Auf dem Gerät läuft gerade nichts.');
+  // ---------- Position und Spulen ----------
 
-    const elapsed = session.PlayState?.IsPaused ? 0 : (Date.now() - sessionUpdatedAt) * 10_000;
-    const position = (session.PlayState?.PositionTicks ?? 0) + elapsed;
-    const duration = item.RunTimeTicks ?? Infinity;
-    const target = Math.min(Math.max(0, position + seconds * TICKS_PER_SECOND), duration - TICKS_PER_SECOND);
+  /** Zuletzt gemeldete Position und wann sie galt – dazwischen wird die Anzeige hochgerechnet. */
+  let position = { ticks: 0, at: 0 };
+  let lastReport = '';
+  let positionLockedUntil = 0; // kurz nach einem Sprung meldet das Gerät oft noch die alte Position
+  let paused = true;
+  let seeking = false; // der Fortschrittsbalken wird gerade gezogen
 
-    const ticks = Math.round(Math.max(0, target));
-    await app.api.playstate(session.Id, 'Seek', { seekPositionTicks: ticks });
-    // Sofort anzeigen und als Ausgangspunkt für weitere Sprünge merken.
-    app.session = { ...session, PlayState: { ...session.PlayState, PositionTicks: ticks } };
-    sessionUpdatedAt = Date.now();
-    render(app.session);
+  const duration = () => app.session?.NowPlayingItem?.RunTimeTicks ?? 0;
+  const currentTicks = () => estimatePosition(position.ticks, position.at, { paused, duration: duration() });
+
+  function paintSeek(ticks) {
+    const total = duration();
+    np.pos.textContent = formatTicks(ticks);
+    seekSlider.style.setProperty('--val', `${total ? Math.min(100, (ticks / total) * 100) : 0}%`);
+    seekSlider.setAttribute('aria-valuetext', `${formatTicks(ticks)} von ${formatTicks(total)}`);
   }
+
+  function paintProgress() {
+    const total = duration();
+    np.dur.textContent = formatTicks(total);
+    seekSlider.disabled = !total || app.session?.PlayState?.CanSeek === false;
+    if (seeking) return; // beim Ziehen bestimmt der Finger die Anzeige
+    const ticks = total ? currentTicks() : 0;
+    seekSlider.value = total ? Math.round((ticks / total) * 1000) : 0;
+    paintSeek(ticks);
+  }
+
+  /** Springt an eine Stelle und zeigt sie sofort an. */
+  function seekTo(ticks) {
+    position = { ticks, at: Date.now() };
+    positionLockedUntil = Date.now() + 2500;
+    paintProgress();
+    return run((id) => app.api.playstate(id, 'Seek', { seekPositionTicks: ticks }));
+  }
+
+  /** Springt von der aktuellen (hochgerechneten) Position aus vor bzw. zurück. */
+  async function seekBy(seconds) {
+    if (app.session && !app.session.PlayState) await refresh();
+    if (app.session && !app.session.NowPlayingItem) return showError(new ApiError('Auf dem Gerät läuft gerade nichts.'));
+    return seekTo(seekTarget(currentTicks(), seconds, duration()));
+  }
+
+  // Fortschrittsbalken ziehen: beim Ziehen nur anzeigen, beim Loslassen springen.
+  const sliderTicks = () => seekTarget((seekSlider.value / 1000) * duration(), 0, duration());
+  const seekToSlider = throttle(() => seekTo(sliderTicks()), 300);
+
+  seekSlider.addEventListener('input', () => {
+    seeking = true;
+    paintSeek(sliderTicks());
+  });
+  seekSlider.addEventListener('change', () => {
+    seeking = false;
+    seekToSlider();
+  });
 
   // ---------- Lautstärke ----------
 
@@ -219,8 +268,9 @@ export function initRemoteView(app) {
   /** Läuft ein Timer nur in der App, muss sie den Stand des Geräts weiter abfragen – auch in einer anderen Ansicht. */
   const sleepNeedsPolling = () => Boolean(sleep && !sleep.server);
 
-  // Jede Sekunde: Restzeit anzeigen und einen Timer in der App auslösen.
+  // Jede Sekunde: Position weiterzählen, Restzeit anzeigen und einen Timer in der App auslösen.
   setInterval(() => {
+    if (active && !paused && document.visibilityState === 'visible') paintProgress();
     if (!sleep) return;
     if (sleep.server) {
       // Den Rest erledigt der Server; hier nur die Anzeige.
@@ -246,9 +296,13 @@ export function initRemoteView(app) {
 
   // ---------- Anzeige ----------
 
-  function setPaused(paused) {
-    $('#ico-play').hidden = !paused;
-    $('#ico-pause').hidden = paused;
+  function setPaused(value) {
+    if (value !== paused) position = { ticks: currentTicks(), at: Date.now() }; // ab hier neu hochrechnen
+    paused = value;
+    // toggleAttribute statt .hidden: SVG-Elemente kennen die Eigenschaft „hidden“ nicht.
+    $('#ico-play').toggleAttribute('hidden', !paused);
+    $('#ico-pause').toggleAttribute('hidden', paused);
+    playButton.setAttribute('aria-label', paused ? 'Wiedergabe' : 'Pause');
   }
 
   function render(session) {
@@ -261,30 +315,38 @@ export function initRemoteView(app) {
       const url = app.api.imageUrl(item, 168);
       np.art.style.backgroundImage = url ? `url("${url}")` : '';
 
-      const position = state.PositionTicks ?? 0;
-      const duration = item.RunTimeTicks ?? 0;
-      np.progress.style.width = duration ? `${Math.min(100, (position / duration) * 100)}%` : '0%';
-      np.pos.textContent = formatTicks(position);
-      np.dur.textContent = formatTicks(duration);
     } else {
       np.title.textContent = session ? 'Keine Wiedergabe' : 'Gerät nicht erreichbar';
       np.sub.textContent = session
         ? `${session.DeviceName} ist bereit – wähle etwas über die Suche.`
         : 'Ist Jellyfin auf dem Gerät geöffnet?';
       np.art.style.backgroundImage = '';
-      np.progress.style.width = '0%';
-      np.pos.textContent = np.dur.textContent = '0:00';
     }
 
     renderStreams(session);
     setPaused(!item || Boolean(state.IsPaused));
-    $('#ico-vol').hidden = Boolean(state.IsMuted);
-    $('#ico-muted').hidden = !state.IsMuted;
+    paintProgress();
+
+    const muted = Boolean(state.IsMuted);
+    $('#ico-vol').toggleAttribute('hidden', muted);
+    $('#ico-muted').toggleAttribute('hidden', !muted);
+    muteButton.setAttribute('aria-pressed', String(muted));
 
     if (state.VolumeLevel != null && Date.now() > volumeLockedUntil) {
       slider.value = state.VolumeLevel;
       paintSlider();
     }
+  }
+
+  /** Übernimmt einen neuen Stand des Zielgeräts. */
+  function accept(session) {
+    // Jellyfin kennt die Position nur so genau, wie das Gerät sie meldet (oft alle paar Sekunden).
+    // Eine unveränderte Meldung ist deshalb kein neuer Stand – sonst spränge die Anzeige zurück.
+    const ticks = session?.PlayState?.PositionTicks ?? 0;
+    const report = `${session?.NowPlayingItem?.Id}:${ticks}`;
+    if (report !== lastReport && Date.now() > positionLockedUntil) position = { ticks, at: Date.now() };
+    lastReport = report;
+    render(session);
   }
 
   /** Zeigt bzw. verbirgt den Hinweis „Keine Verbindung“. */
@@ -300,8 +362,7 @@ export function initRemoteView(app) {
   function refresh() {
     pending ??= (async () => {
       try {
-        render(await app.resolveSession());
-        sessionUpdatedAt = Date.now();
+        accept(await app.resolveSession());
         failures = 0;
         showConnection(null);
       } catch (err) {
@@ -352,6 +413,47 @@ export function initRemoteView(app) {
   });
 
   $('#btn-retry').addEventListener('click', poll);
+
+  // ---------- Tastatur (am Computer) ----------
+
+  const KEY_COMMANDS = {
+    ArrowUp: 'MoveUp',
+    ArrowDown: 'MoveDown',
+    ArrowLeft: 'MoveLeft',
+    ArrowRight: 'MoveRight',
+    Enter: 'Select',
+    Backspace: 'Back',
+    Escape: 'Back',
+  };
+  let lastRepeatAt = 0;
+
+  document.addEventListener('keydown', (event) => {
+    if (!active || event.ctrlKey || event.metaKey || event.altKey) return;
+    const { key, target } = event;
+    // Regler und Auswahlfelder behalten ihre Tasten; auf einer Taste lösen Leertaste und Enter diese Taste aus.
+    if (target.matches('input, select, textarea')) return;
+    if ((key === ' ' || key === 'Enter') && target.matches('button, a')) return;
+
+    const volumeStep = key === '+' ? 2 : key === '-' ? -2 : 0;
+    const command = KEY_COMMANDS[key];
+    if (!command && !volumeStep && key !== ' ' && key.toLowerCase() !== 'm') return;
+    event.preventDefault();
+
+    // Gehaltene Taste: Pfeile und Lautstärke wiederholen gebremst, alles andere nicht.
+    if (event.repeat) {
+      if (!(volumeStep || key.startsWith('Arrow')) || Date.now() - lastRepeatAt < 160) return;
+    }
+    lastRepeatAt = Date.now();
+
+    if (volumeStep) {
+      slider.value = slider.valueAsNumber + volumeStep;
+      slider.dispatchEvent(new Event('input'));
+    } else if (command) {
+      run((id) => app.api.sendGeneralCommand(id, command));
+    } else {
+      press(key === ' ' ? playButton : muteButton);
+    }
+  });
 
   paintSlider();
   paintSleep();

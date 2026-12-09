@@ -52,6 +52,51 @@ export function throttle(fn, wait = 150) {
   };
 }
 
+/**
+ * Gehaltene Taste wiederholen: Nach kurzer Pause löst `action(button)` so lange erneut aus, bis
+ * losgelassen wird. Der Klick beim Loslassen zählt dann nicht noch einmal.
+ */
+export function holdRepeat(root, selector, action, { delay = 450, interval = 200 } = {}) {
+  let timer = null;
+  let repeated = false;
+  const stop = () => {
+    clearTimeout(timer);
+    timer = null;
+  };
+
+  root.addEventListener('pointerdown', (event) => {
+    stop();
+    repeated = false;
+    const button = event.target.closest(selector);
+    if (!button || event.button > 0) return;
+    const again = () => {
+      repeated = true;
+      action(button);
+      timer = setTimeout(again, interval);
+    };
+    timer = setTimeout(again, delay);
+  });
+  root.addEventListener('pointerout', (event) => {
+    const button = event.target.closest(selector);
+    if (button && !button.contains(event.relatedTarget)) stop();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, stop);
+
+  // Langes Drücken öffnet auf Touch-Geräten sonst das Kontextmenü.
+  root.addEventListener('contextmenu', (event) => {
+    if (event.target.closest(selector)) event.preventDefault();
+  });
+  root.addEventListener(
+    'click',
+    (event) => {
+      if (!repeated || !event.target.closest(selector)) return;
+      repeated = false;
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
+}
+
 // ---------- Toast-Benachrichtigungen ----------
 
 let toastTimer;

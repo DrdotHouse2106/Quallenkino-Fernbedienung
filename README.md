@@ -16,12 +16,12 @@ Die App lässt sich auf drei Arten nutzen:
 
 - **Anmeldung** – mit deinem Jellyfin-Benutzerkonto (Benutzername/Passwort), per **Quick Connect** (Code in einer angemeldeten Jellyfin-App bestätigen, kein Passwort nötig) oder mit einem API-Token. Wird die Fernbedienung aus Jellyfin heraus geöffnet, ist sie **automatisch angemeldet**. Läuft die App auf derselben Domain wie Jellyfin, wird die Server-URL automatisch erkannt.
 - **Zielgerät wählen** – listet alle aktiven Sitzungen (`/Sessions`). Steuerbare Geräte (z. B. Jellyfin auf dem Fernseher) können ausgewählt werden.
-- **Live-Suche** – sucht während der Eingabe (debounced) nach Filmen und Episoden und zeigt Cover an. Ein Tipp startet die Wiedergabe sofort auf dem Zielgerät.
-- **Fernbedienung** – Steuerkreuz (Hoch, Runter, Links, Rechts, OK) sowie Zurück, Home und Bildschirmmenü.
-- **Wiedergabe** – Play/Pause, 10 Sekunden vor/zurück, Stopp, Lautstärkeregler und Stummschaltung.
+- **Live-Suche** – sucht während der Eingabe (debounced) nach Filmen, Serien und Episoden und zeigt Cover an. Ein Tipp startet die Wiedergabe sofort auf dem Zielgerät; bei einer Serie die nächste ungesehene Folge.
+- **Fernbedienung** – Steuerkreuz (Hoch, Runter, Links, Rechts, OK) sowie Zurück, Home und Bildschirmmenü. Gehaltene Pfeiltasten wiederholen. Am Computer steuern auch die Tasten: Pfeile, Eingabe (OK), Rücktaste oder Esc (Zurück), Leertaste (Wiedergabe/Pause), `+`/`-` (Lautstärke), `M` (Stumm).
+- **Wiedergabe** – Play/Pause, 10 Sekunden vor/zurück (gehalten: weiterspulen), Stopp, Lautstärkeregler und Stummschaltung. Der Fortschrittsbalken lässt sich ziehen.
 - **Ton, Untertitel, nächste Folge** – Tonspur und Untertitel des laufenden Titels wählen, zur nächsten Folge springen.
 - **Einschlaf-Timer** – pausiert die Wiedergabe nach 15, 30, 45, 60 oder 90 Minuten oder stoppt sie nach der laufenden Folge („Bis zum Ende der Folge“). Mit dem Plugin läuft der Timer am Server und greift auch, wenn das Handy schläft; ohne Plugin läuft er nur in der App (siehe [Häufige Probleme](#häufige-probleme)).
-- **Läuft gerade** – Titel, Cover und Fortschritt des aktuellen Mediums, alle 2 Sekunden aktualisiert.
+- **Läuft gerade** – Titel, Cover und Fortschritt des aktuellen Mediums, alle 2 Sekunden aktualisiert; dazwischen läuft die Zeitanzeige von selbst weiter.
 - **Menü** – Bereiche (Startseite, Suche, Einstellungen) und Bibliotheken (Filme, Serien, Live-TV …) direkt auf dem Fernseher öffnen. Mit der TV-App **[Quallenkino](https://github.com/DrdotHouse2106/Jellyfin-TV-Client)** (Android TV / Fire TV) zusätzlich TV-Programm, Aufnahmen und Zeitplan sowie die **Apps des Fernsehers** (Netflix, YouTube, Mediatheken …) und seine **Einstellungen** (WLAN, Bluetooth, Bild, Ton) – ohne Umweg über das Menü des Sticks.
 - **PWA** – installierbar, App-Struktur wird per Service Worker offline zwischengespeichert.
 
@@ -150,6 +150,7 @@ Dann in Xcode erneut **▶ Run**.
 ```bash
 npm install          # einmalig, feste Versionen laut package-lock.json
 npm run serve        # oder: python3 -m http.server 8080 --directory app
+npm test             # Tests der reinen Logik (node --test, ohne zusätzliche Pakete)
 ```
 
 Danach `http://<IP-des-Rechners>:8080` öffnen. Über reines HTTP funktioniert alles außer dem Offline-Cache. Wird die App über HTTPS ausgeliefert, muss auch Jellyfin per HTTPS erreichbar sein (Browser blockieren sonst die Anfragen – „Mixed Content“).
@@ -167,11 +168,12 @@ Nach Änderungen an den App-Dateien die Konstante `CACHE_NAME` in `app/service-w
 | Abmeldung | `POST /Sessions/Logout` |
 | Token prüfen | `GET /System/Info` |
 | Sitzungen | `GET /Sessions` |
-| Suche | `GET /Items?SearchTerm=…&IncludeItemTypes=Movie,Episode&Recursive=true` |
+| Suche | `GET /Items?SearchTerm=…&IncludeItemTypes=Movie,Series,Episode&Recursive=true` |
+| Nächste Folge einer Serie | `GET /Shows/NextUp?seriesId=…&userId=…`, sonst `GET /Shows/{SeriesId}/Episodes?limit=1` |
 | Abspielen | `POST /Sessions/{SessionId}/Playing?playCommand=PlayNow&itemIds={ItemId}` |
 | Navigation | `POST /Sessions/{SessionId}/Command/{MoveUp\|MoveDown\|MoveLeft\|MoveRight\|Select\|Back\|GoHome\|ToggleOsd\|ToggleMute}` |
 | Play/Pause, Stopp | `POST /Sessions/{SessionId}/Playing/{PlayPause\|Stop}` |
-| 10 s spulen | `POST /Sessions/{SessionId}/Playing/Seek?seekPositionTicks=…` |
+| Spulen, Fortschrittsbalken | `POST /Sessions/{SessionId}/Playing/Seek?seekPositionTicks=…` |
 | Lautstärke | `POST /Sessions/{SessionId}/Command` mit `{"Name":"SetVolume","Arguments":{"Volume":"50"}}` |
 | Ton, Untertitel | `POST /Sessions/{SessionId}/Command` mit `SetAudioStreamIndex` bzw. `SetSubtitleStreamIndex` und `{"Index":"2"}` (Untertitel aus: `-1`) |
 | Nächste Folge | `POST /Sessions/{SessionId}/Playing/NextTrack` |

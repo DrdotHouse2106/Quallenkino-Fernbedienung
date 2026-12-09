@@ -220,13 +220,13 @@ export class JellyfinApi {
 
   // ---------- Mediathek ----------
 
-  /** Live-Suche nach Filmen und Episoden. */
+  /** Live-Suche nach Filmen, Serien und Episoden. */
   searchItems(term, { userId, signal, limit = 40 } = {}) {
     return this.request('/Items', {
       signal,
       query: {
         SearchTerm: term,
-        IncludeItemTypes: 'Movie,Episode',
+        IncludeItemTypes: 'Movie,Series,Episode',
         Recursive: true,
         Limit: limit,
         Fields: 'PrimaryImageAspectRatio',
@@ -235,6 +235,16 @@ export class JellyfinApi {
         userId,
       },
     });
+  }
+
+  /** Nächste ungesehene Folge einer Serie (leer, wenn alles gesehen ist). */
+  getNextUp(seriesId, userId) {
+    return this.request('/Shows/NextUp', { query: { seriesId, userId, limit: 1 } });
+  }
+
+  /** Die ersten Folgen einer Serie. */
+  getEpisodes(seriesId, userId, limit = 1) {
+    return this.request(`/Shows/${encodeURIComponent(seriesId)}/Episodes`, { query: { userId, limit } });
   }
 
   /**

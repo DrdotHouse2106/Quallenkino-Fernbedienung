@@ -52,7 +52,7 @@ body {
 input { -webkit-user-select: text; user-select: text; }
 
 button, input { font: inherit; color: inherit; }
-button { cursor: pointer; touch-action: manipulation; }
+button { cursor: pointer; touch-action: manipulation; -webkit-touch-callout: none; }
 [hidden] { display: none !important; }
 
 h1, h2 { margin: 0; font-weight: 650; letter-spacing: -0.01em; }
@@ -60,6 +60,10 @@ h1 { font-size: 1.6rem; }
 h2 { font-size: 1.25rem; }
 p { margin: 0; }
 .muted { color: var(--muted); }
+
+/* Deutlich sichtbarer Fokus bei Bedienung mit der Tastatur */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.key--select:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---------- Icons ---------- */
 .ico {
@@ -223,6 +227,7 @@ p { margin: 0; }
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0, 164, 220, 0.2); }
+.input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .input-wrap { position: relative; display: block; }
 .input-wrap .input { padding-right: 52px; }
@@ -354,8 +359,6 @@ p { margin: 0; }
 .now-playing__sub { font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .now-playing__time { display: flex; justify-content: space-between; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 
-.progress { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
-.progress__bar { height: 100%; width: 0; background: var(--accent-grad); transition: width 0.4s linear; }
 
 /* ---------- Steuerkreuz ---------- */
 .dpad {
@@ -512,6 +515,19 @@ p { margin: 0; }
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 .slider::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: #fff; }
+
+/* Fortschrittsbalken zum Ziehen (Springen) – schmaler als der Lautstärkeregler */
+.slider--progress { --val: 0%; flex: none; width: 100%; height: 22px; margin-top: 2px; }
+.slider--progress::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent-2), var(--accent) var(--val), var(--surface-3) var(--val));
+}
+.slider--progress::-moz-range-track, .slider--progress::-moz-range-progress { height: 4px; border-radius: 2px; }
+.slider--progress::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; }
+.slider--progress::-moz-range-thumb { width: 16px; height: 16px; }
+.slider--progress:disabled::-webkit-slider-thumb { visibility: hidden; }
+.slider--progress:disabled::-moz-range-thumb { visibility: hidden; }
 
 /* ---------- Suche ---------- */
 .search-bar { position: relative; }

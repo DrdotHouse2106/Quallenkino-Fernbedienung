@@ -164,7 +164,8 @@
           <div class="now-playing__info">
             <span class="now-playing__title" id="np-title">Keine Wiedergabe</span>
             <span class="now-playing__sub muted" id="np-sub">Wähle über die Suche etwas aus.</span>
-            <div class="progress" aria-hidden="true"><div class="progress__bar" id="np-progress"></div></div>
+            <input class="slider slider--progress" id="np-seek" type="range" min="0" max="1000" step="1" value="0"
+                   aria-label="Wiedergabeposition" disabled>
             <div class="now-playing__time muted"><span id="np-pos">0:00</span><span id="np-dur">0:00</span></div>
           </div>
         </article>
@@ -208,7 +209,7 @@
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
             <span class="transport__num">10</span>
           </button>
-          <button class="transport__btn transport__btn--main" data-play="PlayPause" id="btn-playpause" type="button" aria-label="Wiedergabe/Pause">
+          <button class="transport__btn transport__btn--main" data-play="PlayPause" id="btn-playpause" type="button" aria-label="Wiedergabe">
             <svg class="ico ico--fill" id="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
             <svg class="ico ico--fill" id="ico-pause" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>
           </button>
@@ -256,7 +257,7 @@
 
         <!-- Lautstärke -->
         <div class="volume card">
-          <button class="icon-btn" data-cmd="ToggleMute" id="btn-mute" type="button" aria-label="Stumm schalten">
+          <button class="icon-btn" data-cmd="ToggleMute" id="btn-mute" type="button" aria-label="Stumm schalten" aria-pressed="false">
             <svg class="ico" id="ico-vol" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
             <svg class="ico" id="ico-muted" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg>
           </button>
@@ -291,7 +292,7 @@
         <div class="search-bar">
           <svg class="ico search-bar__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
           <input class="input search-bar__input" id="search-input" type="search" inputmode="search" enterkeyhint="search"
-                 placeholder="Filme und Episoden suchen" autocapitalize="off" autocorrect="off" spellcheck="false"
+                 placeholder="Filme, Serien und Episoden suchen" autocapitalize="off" autocorrect="off" spellcheck="false"
                  aria-label="Suche">
           <button class="search-bar__clear" id="search-clear" type="button" aria-label="Suche leeren" hidden>
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
