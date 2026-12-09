@@ -1,0 +1,58 @@
+# Prüft jede Änderung: Tests der App-Logik, Syntax aller Skripte und ob das Plugin baut.
+# Veröffentlicht nichts – ein Release entsteht nur durch plugin-release.yml (Tag oder von Hand).
+name: Prüfung
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruefung-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App (Tests und Syntax)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+
+      # Die Tests brauchen nur Node selbst – kein npm install nötig.
+      - name: Tests
+        run: npm test
+
+      - name: Syntax der Skripte
+        run: |
+          status=0
+          for file in app/service-worker.js $(find app/js plugin/Jellyfin.Plugin.Remote/Web scripts tests -name '*.js' -o -name '*.mjs'); do
+            node --check "$file" || status=1
+          done
+          python3 -c "import ast; ast.parse(open('scripts/changelog.py', encoding='utf-8').read())" || status=1
+          exit $status
+
+      - name: JSON-Dateien
+        run: |
+          for file in package.json app/manifest.json capacitor.config.json jellyfin-repository.json; do
+            python3 -m json.tool "$file" > /dev/null || { echo "::error file=$file::Ungültiges JSON"; exit 1; }
+          done
+
+  plugin:
+    name: Plugin (Build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Plugin bauen
+        run: dotnet build plugin/Jellyfin.Plugin.Remote -c Release
