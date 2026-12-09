@@ -23,7 +23,7 @@ The app can be used in three ways:
 - **Playback** – play/pause, 10 seconds back/forward (hold to keep seeking), stop, volume slider and mute. The progress bar can be dragged.
 - **Audio, subtitles, next episode** – choose the audio track ("Ton") and subtitles ("Untertitel") of the running title, jump to the next episode ("Nächste").
 - **Sleep timer** ("Einschlaf-Timer") – pauses playback after 15, 30, 45, 60 or 90 minutes, or stops it after the current episode ("Bis zum Ende der Folge"). With the plugin the timer runs on the server and also fires when the phone is asleep; without the plugin it only runs inside the app (see [Troubleshooting](#troubleshooting)).
-- **Now playing** – title, cover and progress of the current item, refreshed every 2 seconds; in between the time display keeps counting on its own.
+- **Now playing** – title, cover and progress of the current item. The server reports changes by itself through its live connection (WebSocket); where that is not possible the app polls every 2 seconds as before. In between the time display keeps counting on its own. Both rest while the app is in the background.
 - **Connection loss is visible** – a notice "Keine Verbindung" (no connection) appears, the app retries on its own at growing intervals (2, 4, 8, at most 15 seconds) or at once via "Jetzt versuchen". Requests time out after 10 seconds.
 - **Menu** – open sections (home, search, settings) and libraries (movies, series, live TV …) directly on the TV. With the TV app **[Quallenkino](https://github.com/DrdotHouse2106/Jellyfin-TV-Client)** (Android TV / Fire TV) also TV guide, recordings and schedule as well as the **TV's own apps** (Netflix, YouTube, …) and its **settings** (Wi-Fi, Bluetooth, picture, sound).
 - **PWA** – installable; the app shell is cached offline by a service worker.
@@ -175,7 +175,7 @@ After changing app files, raise the constant `CACHE_NAME` in `app/service-worker
 | Quick Connect | `GET /QuickConnect/Enabled`, `POST /QuickConnect/Initiate`, `GET /QuickConnect/Connect`, `POST /QuickConnect/Authorize`, `POST /Users/AuthenticateWithQuickConnect` |
 | Sign-out | `POST /Sessions/Logout` |
 | Check token | `GET /System/Info` |
-| Sessions | `GET /Sessions` |
+| Sessions | `GET /Sessions`; ongoing changes through the live connection `/socket` (`SessionsStart`), otherwise polling every 2 seconds |
 | Search | `GET /Items?SearchTerm=…&IncludeItemTypes=Movie,Series,Episode&Recursive=true` |
 | Next episode of a series | `GET /Shows/NextUp?seriesId=…&userId=…`, otherwise `GET /Shows/{SeriesId}/Episodes?limit=1` |
 | Play | `POST /Sessions/{SessionId}/Playing?playCommand=PlayNow&itemIds={ItemId}` |

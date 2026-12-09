@@ -21,7 +21,7 @@ Die App lässt sich auf drei Arten nutzen:
 - **Wiedergabe** – Play/Pause, 10 Sekunden vor/zurück (gehalten: weiterspulen), Stopp, Lautstärkeregler und Stummschaltung. Der Fortschrittsbalken lässt sich ziehen.
 - **Ton, Untertitel, nächste Folge** – Tonspur und Untertitel des laufenden Titels wählen, zur nächsten Folge springen.
 - **Einschlaf-Timer** – pausiert die Wiedergabe nach 15, 30, 45, 60 oder 90 Minuten oder stoppt sie nach der laufenden Folge („Bis zum Ende der Folge“). Mit dem Plugin läuft der Timer am Server und greift auch, wenn das Handy schläft; ohne Plugin läuft er nur in der App (siehe [Häufige Probleme](#häufige-probleme)).
-- **Läuft gerade** – Titel, Cover und Fortschritt des aktuellen Mediums, alle 2 Sekunden aktualisiert; dazwischen läuft die Zeitanzeige von selbst weiter.
+- **Läuft gerade** – Titel, Cover und Fortschritt des aktuellen Mediums. Der Server meldet Änderungen über seine Live-Verbindung (WebSocket) von sich aus; wo das nicht geht, fragt die App wie bisher alle 2 Sekunden. Dazwischen läuft die Zeitanzeige von selbst weiter. Im Hintergrund ruht beides.
 - **Verbindungsabbruch sichtbar** – ein Hinweis „Keine Verbindung“ erscheint, die App versucht es von selbst in wachsenden Abständen neu (2, 4, 8, höchstens 15 Sekunden) oder sofort über „Jetzt versuchen“. Anfragen brechen nach 10 Sekunden ab.
 - **Menü** – Bereiche (Startseite, Suche, Einstellungen) und Bibliotheken (Filme, Serien, Live-TV …) direkt auf dem Fernseher öffnen. Mit der TV-App **[Quallenkino](https://github.com/DrdotHouse2106/Jellyfin-TV-Client)** (Android TV / Fire TV) zusätzlich TV-Programm, Aufnahmen und Zeitplan sowie die **Apps des Fernsehers** (Netflix, YouTube, Mediatheken …) und seine **Einstellungen** (WLAN, Bluetooth, Bild, Ton) – ohne Umweg über das Menü des Sticks.
 - **PWA** – installierbar, App-Struktur wird per Service Worker offline zwischengespeichert.
@@ -173,7 +173,7 @@ Nach Änderungen an den App-Dateien die Konstante `CACHE_NAME` in `app/service-w
 | Quick Connect | `GET /QuickConnect/Enabled`, `POST /QuickConnect/Initiate`, `GET /QuickConnect/Connect`, `POST /QuickConnect/Authorize`, `POST /Users/AuthenticateWithQuickConnect` |
 | Abmeldung | `POST /Sessions/Logout` |
 | Token prüfen | `GET /System/Info` |
-| Sitzungen | `GET /Sessions` |
+| Sitzungen | `GET /Sessions`; laufende Änderungen über die Live-Verbindung `/socket` (`SessionsStart`), sonst Abfrage alle 2 Sekunden |
 | Suche | `GET /Items?SearchTerm=…&IncludeItemTypes=Movie,Series,Episode&Recursive=true` |
 | Nächste Folge einer Serie | `GET /Shows/NextUp?seriesId=…&userId=…`, sonst `GET /Shows/{SeriesId}/Episodes?limit=1` |
 | Abspielen | `POST /Sessions/{SessionId}/Playing?playCommand=PlayNow&itemIds={ItemId}` |

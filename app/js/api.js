@@ -170,11 +170,7 @@ export class JellyfinApi {
       };
       const timer = setTimeout(() => done(false), timeout);
       try {
-        const url = new URL(`${this.serverUrl}/socket`);
-        url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-        url.searchParams.set('ApiKey', this.token);
-        url.searchParams.set('deviceId', deviceId);
-        socket = new WebSocket(url);
+        socket = new WebSocket(this.socketUrl(deviceId));
         socket.onopen = () => done(true);
         socket.onerror = () => done(false);
         socket.onclose = () => done(false);
@@ -182,6 +178,58 @@ export class JellyfinApi {
         done(false);
       }
     });
+  }
+
+  /** Adresse der Live-Verbindung (WebSocket) des Servers. */
+  socketUrl(deviceId) {
+    const url = new URL(`${this.serverUrl}/socket`);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    url.searchParams.set('ApiKey', this.token);
+    url.searchParams.set('deviceId', deviceId);
+    return url;
+  }
+
+  /**
+   * Öffnet die Live-Verbindung und abonniert Sitzungs-Ereignisse: Der Server meldet Änderungen
+   * (Wiedergabe, Pause, Position …) dann von sich aus, statt dass alle 2 Sekunden gefragt wird.
+   * @param {string} deviceId eigene Geräte-ID
+   * @param {{ onSessions: (sessions: object[]) => void, onClose: () => void }} handlers
+   * @returns {{ close: () => void }}
+   */
+  openSessionSocket(deviceId, { onSessions, onClose }) {
+    const socket = new WebSocket(this.socketUrl(deviceId));
+    let keepAlive = null;
+    const send = (type, data) => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ MessageType: type, Data: data }));
+    };
+    // „0,1500“: sofort beginnen, danach höchstens alle 1,5 Sekunden eine Meldung.
+    socket.onopen = () => send('SessionsStart', '0,1500');
+    socket.onmessage = (event) => {
+      let message;
+      try {
+        message = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (message.MessageType === 'ForceKeepAlive') {
+        // Der Server nennt die Frist in Sekunden und trennt, wenn so lange nichts kommt – also doppelt so oft melden.
+        clearInterval(keepAlive);
+        keepAlive = setInterval(() => send('KeepAlive'), Math.max(1, Number(message.Data) || 60) * 500);
+      } else if (message.MessageType === 'Sessions' && Array.isArray(message.Data)) {
+        onSessions(message.Data);
+      }
+    };
+    socket.onclose = () => {
+      clearInterval(keepAlive);
+      onClose();
+    };
+    return {
+      close() {
+        socket.onclose = null;
+        clearInterval(keepAlive);
+        socket.close();
+      },
+    };
   }
 
   // ---------- Quick Connect ----------

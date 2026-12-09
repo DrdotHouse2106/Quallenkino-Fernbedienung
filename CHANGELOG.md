@@ -7,6 +7,7 @@ Die Einträge unter einer Versionsnummer erscheinen beim Release automatisch in 
 
 - Neu: Einschlaf-Timer (15, 30, 45, 60, 90 Min. oder „Bis zum Ende der Folge“). Das Plugin führt ihn am Server – er greift auch, wenn das Handy schläft oder die Fernbedienung geschlossen ist. Ohne Plugin läuft er nur in der App, mit Hinweis
 - Neu: Ton und Untertitel des laufenden Titels wählen, Taste „Nächste Folge“
+- Der Server meldet Änderungen am Zielgerät jetzt über seine Live-Verbindung (WebSocket); die Abfrage alle 2 Sekunden bleibt als Rückfall und läuft sonst nur noch alle 15 Sekunden zur Sicherheit. Im Hintergrund ruht beides
 - Fortschrittsbalken lässt sich ziehen; die Zeitanzeige läuft zwischen den Abfragen weiter
 - Gehaltene Tasten wiederholen (Steuerkreuz, 10 Sekunden vor/zurück)
 - Am Computer steuern die Tasten: Pfeile, Eingabe, Rücktaste/Esc, Leertaste (Wiedergabe/Pause), `+`/`-` (Lautstärke), `M` (Stumm)

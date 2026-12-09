@@ -7,6 +7,7 @@ import { ApiError } from '../api.js';
 import { $, h, formatTicks, holdRepeat, itemSubtitle, throttle, toast, showError } from '../ui.js';
 import {
   estimatePosition,
+  findTargetSession,
   retryDelay,
   seekTarget,
   sleepAction,
@@ -17,6 +18,8 @@ import {
 } from '../logic.js';
 
 const POLL_INTERVAL = 2000;
+const LIVE_POLL_INTERVAL = 15_000; // solange der Server Änderungen selbst meldet
+const SOCKET_RETRY = 30_000;
 
 export function initRemoteView(app) {
   const view = $('#view-remote');
@@ -376,6 +379,53 @@ export function initRemoteView(app) {
     return pending;
   }
 
+  // ---------- Live-Verbindung ----------
+
+  let socket = null; // offene Live-Verbindung zum Server
+  let live = false; // sie meldet den Stand des Zielgeräts – dann genügt eine seltene Abfrage zur Sicherheit
+  let socketTimer = null;
+
+  /**
+   * Lässt sich den Stand vom Server melden, statt ihn alle 2 Sekunden abzufragen. Die Abfrage bleibt
+   * als Rückfall: Sie läuft im alten Takt, solange die Verbindung fehlt oder das Zielgerät nicht nennt
+   * (ältere Server melden Sitzungen nur Administratoren).
+   */
+  function openSocket() {
+    clearTimeout(socketTimer);
+    if (socket || !active || !app.api || document.visibilityState !== 'visible') return;
+    const mine = app.api.openSessionSocket(app.deviceId, {
+      onSessions(sessions) {
+        const found = findTargetSession(sessions, app.config.targetDeviceId, app.session?.Id);
+        const wasLive = live;
+        live = Boolean(found);
+        if (found) {
+          accept(app.applySession(found));
+          failures = 0;
+          showConnection(null);
+        } else if (wasLive) {
+          poll(); // Gerät fehlt in der Meldung – sofort wieder selbst fragen
+        }
+      },
+      onClose() {
+        if (socket !== mine) return;
+        const wasLive = live;
+        socket = null;
+        live = false;
+        // Nur neu verbinden, wenn die Verbindung schon einmal getragen hat – sonst bleibt es bei der Abfrage.
+        if (wasLive && active) socketTimer = setTimeout(openSocket, SOCKET_RETRY);
+        poll();
+      },
+    });
+    socket = mine;
+  }
+
+  function closeSocket() {
+    clearTimeout(socketTimer);
+    socket?.close();
+    socket = null;
+    live = false;
+  }
+
   /**
    * Aktualisiert laufend: Die nächste Abfrage startet erst, wenn die vorige beendet ist.
    * Nach Fehlschlägen wird in wachsenden Abständen neu versucht (2, 4, 8, höchstens 15 Sekunden).
@@ -387,18 +437,20 @@ export function initRemoteView(app) {
     const wanted = () => (active || sleepNeedsPolling()) && app.api;
     if (!wanted()) return;
     if (app.session && document.visibilityState === 'visible') await refresh();
-    if (wanted() && !pollTimer) pollTimer = setTimeout(poll, failures ? retryDelay(failures) : POLL_INTERVAL);
+    if (wanted() && !pollTimer) pollTimer = setTimeout(poll, failures ? retryDelay(failures) : live ? LIVE_POLL_INTERVAL : POLL_INTERVAL);
   }
 
   function startPolling() {
     active = true;
     failures = 0;
     poll();
+    openSocket();
     loadSleep();
   }
 
   function stopPolling() {
     active = false;
+    closeSocket();
     showConnection(null);
     if (!sleepNeedsPolling()) {
       clearTimeout(pollTimer);
@@ -407,8 +459,9 @@ export function initRemoteView(app) {
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') return closeSocket(); // im Hintergrund keine offene Verbindung halten
     poll();
+    openSocket();
     if (active) loadSleep();
   });
 
