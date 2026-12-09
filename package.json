@@ -1,6 +1,6 @@
 {
   "name": "jellyfin-remote",
-  "version": "1.3.9",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "Fernbedienung und Mediathek-Browser für Jellyfin – als PWA und native iOS-App (Capacitor).",

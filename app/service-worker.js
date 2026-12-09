@@ -12,7 +12,7 @@
  */
 
 // Wird beim Plugin-Release automatisch auf die Versionsnummer gesetzt.
-const CACHE_NAME = 'jellyfin-remote-1.3.9';
+const CACHE_NAME = 'jellyfin-remote-1.4.0';
 
 const APP_SHELL = [
   './',
