@@ -84,3 +84,57 @@ export function seekTarget(position, seconds, duration = Infinity) {
   const target = Math.min(position + seconds * TICKS_PER_SECOND, (duration || Infinity) - TICKS_PER_SECOND);
   return Math.round(Math.max(0, target));
 }
+
+/** Ton- oder Untertitelspuren eines Titels für die Auswahl: [{ index, label }]. type = 'Audio' | 'Subtitle'. */
+export function streamOptions(item, type) {
+  return (item?.MediaStreams ?? [])
+    .filter((stream) => stream.Type === type)
+    .map((stream, n) => ({
+      index: stream.Index,
+      label: stream.DisplayTitle || [stream.Language, stream.Codec].filter(Boolean).join(' · ') || `Spur ${n + 1}`,
+    }));
+}
+
+/** Unterstützt das Zielgerät einen Befehl? Nennt das Gerät keine Befehle, wird es angenommen. */
+export function supportsCommand(session, command) {
+  const supported = session?.Capabilities?.SupportedCommands;
+  return !Array.isArray(supported) || supported.length === 0 || supported.includes(command);
+}
+
+// ---------- Einschlaf-Timer ----------
+
+/** So lange nach dem Ende einer Folge wird eine von selbst startende nächste Folge noch gestoppt. */
+export const SLEEP_NEXT_ITEM_WINDOW = 2 * 60_000;
+
+/** Ein Timer, der so lange überfällig ist (das Handy hat geschlafen), hält nichts mehr an. */
+export const SLEEP_GRACE = 5 * 60_000;
+
+/** Kurze Beschriftung eines laufenden Timers: { endsAt } (Zeit) oder { itemId } (bis zum Ende der Folge). */
+export function sleepLabel(timer, now = Date.now()) {
+  if (timer.itemId) return 'bis Folgenende';
+  return `noch ${Math.max(1, Math.ceil((timer.endsAt - now) / 60_000))} Min.`;
+}
+
+/**
+ * Was ein nur in der App laufender Einschlaf-Timer jetzt tun soll:
+ * 'wait' (weiter warten), 'pause' (Zeit ist um), 'ended' (die Folge läuft nicht mehr – kurz abwarten,
+ * ob die nächste startet), 'stop' (die nächste Folge hat begonnen) oder 'done' (nichts mehr zu tun).
+ */
+export function sleepAction(timer, session, now = Date.now()) {
+  if (timer.itemId) {
+    const playing = session?.NowPlayingItem;
+    if (playing?.Id === timer.itemId) return 'wait';
+    if (playing) return 'stop';
+    return timer.endedAt && now - timer.endedAt > SLEEP_NEXT_ITEM_WINDOW ? 'done' : 'ended';
+  }
+  if (now < timer.endsAt) return 'wait';
+  return now - timer.endsAt > SLEEP_GRACE ? 'done' : 'pause';
+}
+
+/** Wandelt die Antwort des Plugins (/JellyfinRemote/SleepTimer) in den Timer der App um. */
+export function sleepFromServer(info, now = Date.now()) {
+  if (!info?.Mode) return null;
+  return info.Mode === 'Item'
+    ? { server: true, itemId: info.ItemId }
+    : { server: true, endsAt: now + (info.RemainingSeconds ?? 0) * 1000 };
+}

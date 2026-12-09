@@ -137,6 +137,12 @@ export class JellyfinApi {
     return this.request('/JellyfinRemote/Info', { signal });
   }
 
+  /** Wie getPluginInfo, aber nur einmal je Verbindung abgefragt und ohne Fehler: null, wenn das Plugin fehlt. */
+  pluginInfo() {
+    this.pluginInfoPromise ??= this.getPluginInfo().catch(() => null);
+    return this.pluginInfoPromise;
+  }
+
   /** Anmeldung mit Benutzername und Passwort. Liefert u. a. AccessToken und User. */
   authenticateByName(username, password) {
     return this.request('/Users/AuthenticateByName', {
@@ -298,5 +304,24 @@ export class JellyfinApi {
       method: 'POST',
       body: { Name: 'SetVolume', Arguments: { Volume: String(Math.round(volume)) } },
     });
+  }
+
+  // ---------- Einschlaf-Timer (führt das Plugin ab 1.4.0 am Server) ----------
+
+  /** Laufender Timer des Geräts: { Mode: 'Time'|'Item', RemainingSeconds, ItemId } oder null. */
+  getSleepTimer(deviceId) {
+    return this.request('/JellyfinRemote/SleepTimer', { query: { deviceId } });
+  }
+
+  /** Stellt den Timer: nach `minutes` Minuten pausieren oder (endOfItem) nach der laufenden Folge stoppen. */
+  setSleepTimer(deviceId, { minutes = 0, endOfItem = false }) {
+    return this.request('/JellyfinRemote/SleepTimer', {
+      method: 'POST',
+      body: { DeviceId: deviceId, Minutes: minutes, EndOfItem: endOfItem },
+    });
+  }
+
+  clearSleepTimer(deviceId) {
+    return this.request('/JellyfinRemote/SleepTimer', { method: 'DELETE', query: { deviceId } });
   }
 }

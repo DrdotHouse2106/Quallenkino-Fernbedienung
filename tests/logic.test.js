@@ -12,6 +12,11 @@ import {
   normalizeServerUrl,
   retryDelay,
   seekTarget,
+  sleepAction,
+  sleepFromServer,
+  sleepLabel,
+  streamOptions,
+  supportsCommand,
 } from '../app/js/logic.js';
 
 const S = TICKS_PER_SECOND;
@@ -72,4 +77,61 @@ test('seekTarget bleibt zwischen Anfang und einer Sekunde vor dem Ende', () => {
   assert.equal(seekTarget(95 * S, 10, 100 * S), 99 * S);
   assert.equal(seekTarget(30 * S, 10), 40 * S);
   assert.equal(seekTarget(30 * S, 10, 0), 40 * S);
+});
+
+test('streamOptions liefert die Spuren einer Art mit lesbarer Beschriftung', () => {
+  const item = {
+    MediaStreams: [
+      { Type: 'Video', Index: 0, DisplayTitle: '1080p' },
+      { Type: 'Audio', Index: 1, DisplayTitle: 'Deutsch – AC3 5.1' },
+      { Type: 'Audio', Index: 2, Language: 'eng', Codec: 'aac' },
+      { Type: 'Subtitle', Index: 3 },
+    ],
+  };
+  assert.deepEqual(streamOptions(item, 'Audio'), [
+    { index: 1, label: 'Deutsch – AC3 5.1' },
+    { index: 2, label: 'eng · aac' },
+  ]);
+  assert.deepEqual(streamOptions(item, 'Subtitle'), [{ index: 3, label: 'Spur 1' }]);
+  assert.deepEqual(streamOptions(undefined, 'Audio'), []);
+  assert.deepEqual(streamOptions({}, 'Audio'), []);
+});
+
+test('supportsCommand: ohne Angabe des Geräts erlaubt, sonst nur genannte Befehle', () => {
+  assert.equal(supportsCommand(null, 'SetAudioStreamIndex'), true);
+  assert.equal(supportsCommand({ Capabilities: { SupportedCommands: [] } }, 'SetAudioStreamIndex'), true);
+  assert.equal(supportsCommand({ Capabilities: { SupportedCommands: ['MoveUp'] } }, 'SetAudioStreamIndex'), false);
+  assert.equal(supportsCommand({ Capabilities: { SupportedCommands: ['SetAudioStreamIndex'] } }, 'SetAudioStreamIndex'), true);
+});
+
+test('sleepLabel zeigt Restzeit (aufgerundet, mindestens 1) oder „bis Folgenende“', () => {
+  assert.equal(sleepLabel({ endsAt: 30 * 60_000 }, 0), 'noch 30 Min.');
+  assert.equal(sleepLabel({ endsAt: 30 * 60_000 }, 61_000), 'noch 29 Min.');
+  assert.equal(sleepLabel({ endsAt: 1000 }, 5000), 'noch 1 Min.');
+  assert.equal(sleepLabel({ itemId: 'a' }), 'bis Folgenende');
+});
+
+test('sleepAction nach Zeit: warten, pausieren, lange überfällig nichts mehr tun', () => {
+  const timer = { endsAt: 60_000 };
+  assert.equal(sleepAction(timer, null, 59_999), 'wait');
+  assert.equal(sleepAction(timer, null, 60_000), 'pause');
+  assert.equal(sleepAction(timer, null, 60_000 + 5 * 60_000), 'pause');
+  assert.equal(sleepAction(timer, null, 60_001 + 5 * 60_000), 'done');
+});
+
+test('sleepAction bis zum Ende der Folge: nächste Folge stoppen, nach kurzer Zeit aufgeben', () => {
+  const playing = (Id) => ({ NowPlayingItem: { Id } });
+  assert.equal(sleepAction({ itemId: 'a' }, playing('a'), 0), 'wait');
+  assert.equal(sleepAction({ itemId: 'a' }, playing('b'), 0), 'stop');
+  assert.equal(sleepAction({ itemId: 'a' }, {}, 0), 'ended');
+  assert.equal(sleepAction({ itemId: 'a', endedAt: 1000 }, null, 1000 + 2 * 60_000), 'ended');
+  assert.equal(sleepAction({ itemId: 'a', endedAt: 1000 }, null, 1001 + 2 * 60_000), 'done');
+  assert.equal(sleepAction({ itemId: 'a', endedAt: 1000 }, playing('b'), 5000), 'stop');
+});
+
+test('sleepFromServer rechnet mit der Restzeit des Servers statt mit dessen Uhr', () => {
+  assert.equal(sleepFromServer(null), null);
+  assert.equal(sleepFromServer(''), null);
+  assert.deepEqual(sleepFromServer({ Mode: 'Time', RemainingSeconds: 90, EndsAt: '2000-01-01T00:00:00Z' }, 1000), { server: true, endsAt: 91_000 });
+  assert.deepEqual(sleepFromServer({ Mode: 'Item', ItemId: 'abc' }), { server: true, itemId: 'abc' });
 });

@@ -19,6 +19,8 @@ Die App lässt sich auf drei Arten nutzen:
 - **Live-Suche** – sucht während der Eingabe (debounced) nach Filmen und Episoden und zeigt Cover an. Ein Tipp startet die Wiedergabe sofort auf dem Zielgerät.
 - **Fernbedienung** – Steuerkreuz (Hoch, Runter, Links, Rechts, OK) sowie Zurück, Home und Bildschirmmenü.
 - **Wiedergabe** – Play/Pause, 10 Sekunden vor/zurück, Stopp, Lautstärkeregler und Stummschaltung.
+- **Ton, Untertitel, nächste Folge** – Tonspur und Untertitel des laufenden Titels wählen, zur nächsten Folge springen.
+- **Einschlaf-Timer** – pausiert die Wiedergabe nach 15, 30, 45, 60 oder 90 Minuten oder stoppt sie nach der laufenden Folge („Bis zum Ende der Folge“). Mit dem Plugin läuft der Timer am Server und greift auch, wenn das Handy schläft; ohne Plugin läuft er nur in der App (siehe [Häufige Probleme](#häufige-probleme)).
 - **Läuft gerade** – Titel, Cover und Fortschritt des aktuellen Mediums, alle 2 Sekunden aktualisiert.
 - **Menü** – Bereiche (Startseite, Suche, Einstellungen) und Bibliotheken (Filme, Serien, Live-TV …) direkt auf dem Fernseher öffnen. Mit der TV-App **[Quallenkino](https://github.com/DrdotHouse2106/Jellyfin-TV-Client)** (Android TV / Fire TV) zusätzlich TV-Programm, Aufnahmen und Zeitplan sowie die **Apps des Fernsehers** (Netflix, YouTube, Mediatheken …) und seine **Einstellungen** (WLAN, Bluetooth, Bild, Ton) – ohne Umweg über das Menü des Sticks.
 - **PWA** – installierbar, App-Struktur wird per Service Worker offline zwischengespeichert.
@@ -73,6 +75,7 @@ Updates erscheinen danach automatisch im Dashboard.
   - **Im Browser öffnen** – öffnet die Web-App auf dem Smartphone.
   - **In der iPhone-App verbinden** – öffnet die iPhone-App und trägt die Server-URL automatisch ein.
 - **Öffentliche Adresse** – trage dort z. B. `https://jellyfin.example.de` ein, damit die QR-Codes auch dann stimmen, wenn du das Dashboard im Heimnetz über die IP-Adresse aufrufst.
+- **Einschlaf-Timer am Server** – die Fernbedienung stellt ihn über `/JellyfinRemote/SleepTimer`; das Plugin pausiert bzw. stoppt die Wiedergabe dann selbst. Die Timer liegen nur im Arbeitsspeicher: Ein Neustart von Jellyfin löscht sie.
 - **Info-Endpunkt** `GET /JellyfinRemote/Info` – die iPhone-App erkennt darüber, dass das Plugin installiert ist.
 
 Nach dem Ein- oder Ausschalten der Links den Web-Client neu laden (am Computer **Strg + F5**).
@@ -170,6 +173,9 @@ Nach Änderungen an den App-Dateien die Konstante `CACHE_NAME` in `app/service-w
 | Play/Pause, Stopp | `POST /Sessions/{SessionId}/Playing/{PlayPause\|Stop}` |
 | 10 s spulen | `POST /Sessions/{SessionId}/Playing/Seek?seekPositionTicks=…` |
 | Lautstärke | `POST /Sessions/{SessionId}/Command` mit `{"Name":"SetVolume","Arguments":{"Volume":"50"}}` |
+| Ton, Untertitel | `POST /Sessions/{SessionId}/Command` mit `SetAudioStreamIndex` bzw. `SetSubtitleStreamIndex` und `{"Index":"2"}` (Untertitel aus: `-1`) |
+| Nächste Folge | `POST /Sessions/{SessionId}/Playing/NextTrack` |
+| Einschlaf-Timer | `GET`, `POST`, `DELETE /JellyfinRemote/SleepTimer` (nur mit Plugin ab 1.4.0); ohne Plugin `POST /Sessions/{SessionId}/Playing/{Pause\|Stop}` aus der App |
 
 > **Hinweis:** In der Jellyfin-API wird „Abspielen“ über `POST /Sessions/{id}/Playing` mit `playCommand=PlayNow` und `itemIds` ausgelöst. Einen Endpunkt `/Playing/Play` gibt es nicht – `/Playing/{Befehl}` ist nur für die Wiedergabesteuerung (Pause, Stopp, Seek …) gedacht.
 
@@ -277,6 +283,16 @@ Hürden, auf die man bei Installation und Nutzung typischerweise stößt – jew
 
 **Suchergebnisse erscheinen auf dem Handy statt auf dem Fernseher**
 - *Lösung:* In der Suche der Fernbedienung den Schalter **„Auf dem Fernseher anzeigen“** einschalten. Dann wird der Suchbegriff an das Zielgerät übertragen, und auf dem Handy bleibt ein kleines Steuerkreuz.
+
+**Einschlaf-Timer hat nicht angehalten**
+- *Ursache:* Ohne das Plugin (oder mit einer Plugin-Version vor 1.4.0) läuft der Timer nur in der App. Schläft das Handy oder wird die Fernbedienung geschlossen, kann sie nichts mehr senden. Die Fernbedienung zeigt unter den Tasten an, wo der Timer läuft.
+- *Lösung:* Plugin ab 1.4.0 installieren – dann führt der Server den Timer. Nach einem Neustart von Jellyfin ist ein laufender Timer weg und muss neu gestellt werden.
+
+**„Bis zum Ende der Folge“ – die nächste Folge blitzt kurz auf**
+- *Ursache:* Jellyfin kann die automatische Fortsetzung eines Geräts nicht vorab abschalten. Das Plugin stoppt die Wiedergabe, sobald die Folge zu Ende ist bzw. die nächste startet.
+
+**Ton oder Untertitel lassen sich nicht wählen (Taste ausgegraut)**
+- *Ursache:* Es läuft nichts, der Titel hat nur eine Tonspur bzw. keine Untertitel, oder die App auf dem Gerät nimmt diese Befehle nicht an.
 
 **Pfeiltasten verhalten sich im Browser anders als erwartet**
 - *Ursache:* Im **TV-Layout**, während der Wiedergabe und in Dialogen übernimmt der Jellyfin-Web-Client die Navigation selbst.

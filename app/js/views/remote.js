@@ -4,8 +4,8 @@
  */
 
 import { ApiError, TICKS_PER_SECOND } from '../api.js';
-import { $, formatTicks, itemSubtitle, throttle, showError } from '../ui.js';
-import { retryDelay } from '../logic.js';
+import { $, h, formatTicks, itemSubtitle, throttle, toast, showError } from '../ui.js';
+import { retryDelay, sleepAction, sleepFromServer, sleepLabel, streamOptions, supportsCommand } from '../logic.js';
 
 const POLL_INTERVAL = 2000;
 
@@ -96,6 +96,154 @@ export function initRemoteView(app) {
     sendVolume(slider.valueAsNumber);
   });
 
+  // ---------- Tonspur und Untertitel ----------
+
+  const audioSelect = $('#select-audio');
+  const subtitleSelect = $('#select-subtitle');
+  let streamsKey = null; // erkennt, ob sich die Spuren geändert haben
+  let streamsLockedUntil = 0; // verhindert, dass eine ältere Meldung des Geräts die neue Wahl zurücksetzt
+
+  function fillSelect(select, options) {
+    select.replaceChildren(...options.map(({ index, label }) => h('option', { value: String(index), text: label })));
+    select.disabled = options.length < 2; // nichts zu wählen
+    select.closest('.key').classList.toggle('is-disabled', select.disabled);
+  }
+
+  function renderStreams(session) {
+    const item = session?.NowPlayingItem;
+    const state = session?.PlayState ?? {};
+    const audio = supportsCommand(session, 'SetAudioStreamIndex') ? streamOptions(item, 'Audio') : [];
+    const subtitles = supportsCommand(session, 'SetSubtitleStreamIndex') ? streamOptions(item, 'Subtitle') : [];
+
+    const key = JSON.stringify([item?.Id, audio, subtitles]);
+    if (key !== streamsKey) {
+      streamsKey = key;
+      fillSelect(audioSelect, audio);
+      fillSelect(subtitleSelect, subtitles.length ? [{ index: -1, label: 'Aus' }, ...subtitles] : []);
+    }
+    if (Date.now() < streamsLockedUntil) return;
+    // Die Wahl des Geräts anzeigen – außer die Auswahl ist gerade geöffnet.
+    if (document.activeElement !== audioSelect) audioSelect.value = String(state.AudioStreamIndex ?? audio[0]?.index ?? '');
+    if (document.activeElement !== subtitleSelect) subtitleSelect.value = String(state.SubtitleStreamIndex ?? -1);
+  }
+
+  for (const [select, command] of [[audioSelect, 'SetAudioStreamIndex'], [subtitleSelect, 'SetSubtitleStreamIndex']]) {
+    select.addEventListener('change', () => {
+      streamsLockedUntil = Date.now() + 4000;
+      select.blur();
+      run((id) => app.api.sendCommand(id, command, { Index: select.value }));
+    });
+  }
+
+  // ---------- Einschlaf-Timer ----------
+
+  const sleepSelect = $('#select-sleep');
+  const sleepText = $('#sleep-label');
+  const sleepHint = $('#sleep-hint');
+
+  /**
+   * Laufender Timer: { endsAt } (nach Zeit pausieren) oder { itemId } (nach der Folge stoppen).
+   * server = true: Das Plugin führt ihn am Server. Sonst läuft er nur in dieser App –
+   * und greift nicht, wenn das Handy schläft oder die Fernbedienung geschlossen wird.
+   */
+  let sleep = null;
+
+  const targetDeviceId = () => app.session?.DeviceId ?? app.config.targetDeviceId;
+
+  function paintSleep() {
+    sleepText.textContent = sleep ? sleepLabel(sleep) : 'Einschlaf-Timer';
+    sleepText.closest('.key').classList.toggle('is-on', Boolean(sleep));
+    if (document.activeElement !== sleepSelect) sleepSelect.value = sleep ? 'on' : 'off';
+    sleepHint.hidden = !sleep;
+    if (!sleep) return;
+    sleepHint.textContent = sleep.server
+      ? 'Der Einschlaf-Timer läuft am Server – auch wenn das Handy schläft oder die Fernbedienung geschlossen ist.'
+      : 'Der Einschlaf-Timer läuft nur in dieser App: Schläft das Handy oder wird die Fernbedienung geschlossen, ' +
+        'greift er nicht. Mit dem Jellyfin-Plugin ab Version 1.4.0 läuft er am Server.';
+  }
+
+  /** Führt das Plugin den Timer am Server? (ab Plugin 1.4.0) */
+  const sleepOnServer = async () => Boolean(targetDeviceId() && (await app.api.pluginInfo())?.SleepTimer);
+
+  /** Holt einen am Server laufenden Timer – z. B. nachdem die Fernbedienung neu geöffnet wurde. */
+  async function loadSleep() {
+    if (sleep && !sleep.server) {
+      // Ein Timer in der App gilt für das Gerät, für das er gestellt wurde.
+      if (sleep.deviceId !== targetDeviceId()) sleep = null;
+    } else if (app.api && (await sleepOnServer())) {
+      const info = await app.api.getSleepTimer(targetDeviceId()).catch(() => undefined);
+      if (info !== undefined) sleep = sleepFromServer(info);
+    }
+    paintSleep();
+  }
+
+  /** Stellt den Timer: 'off', Minuten oder 'item' (bis zum Ende der Folge). */
+  async function setSleep(choice) {
+    const deviceId = targetDeviceId();
+    const item = app.session?.NowPlayingItem;
+    if (choice === 'item' && !item) throw new ApiError('Auf dem Gerät läuft gerade nichts.');
+
+    if (await sleepOnServer()) {
+      if (choice === 'off') {
+        await app.api.clearSleepTimer(deviceId);
+        sleep = null;
+      } else {
+        const request = choice === 'item' ? { endOfItem: true } : { minutes: Number(choice) };
+        sleep = sleepFromServer(await app.api.setSleepTimer(deviceId, request));
+      }
+    } else if (choice === 'off') {
+      sleep = null;
+    } else {
+      sleep = choice === 'item' ? { deviceId, itemId: item.Id } : { deviceId, endsAt: Date.now() + Number(choice) * 60_000 };
+      if (active) poll();
+    }
+  }
+
+  sleepSelect.addEventListener('change', () => {
+    const choice = sleepSelect.value;
+    sleepSelect.blur();
+    if (!app.session) {
+      paintSleep();
+      run(() => {}); // weist auf das fehlende Zielgerät hin
+      return;
+    }
+    setSleep(choice)
+      .then(() => {
+        if (choice === 'off') toast('Einschlaf-Timer aus.');
+        else toast(choice === 'item' ? 'Einschlaf-Timer: Stopp nach dieser Folge.' : `Einschlaf-Timer: Pause in ${choice} Min.`);
+      })
+      .catch(showError)
+      .finally(paintSleep);
+  });
+
+  /** Läuft ein Timer nur in der App, muss sie den Stand des Geräts weiter abfragen – auch in einer anderen Ansicht. */
+  const sleepNeedsPolling = () => Boolean(sleep && !sleep.server);
+
+  // Jede Sekunde: Restzeit anzeigen und einen Timer in der App auslösen.
+  setInterval(() => {
+    if (!sleep) return;
+    if (sleep.server) {
+      // Den Rest erledigt der Server; hier nur die Anzeige.
+      if (sleep.endsAt && Date.now() >= sleep.endsAt) {
+        sleep = null;
+        setTimeout(() => active && refresh(), 1500);
+      }
+    } else {
+      const action = sleepAction(sleep, app.session);
+      if (action === 'ended') {
+        sleep.endedAt ??= Date.now();
+      } else if (action !== 'wait') {
+        sleep = null;
+        if (action !== 'done') {
+          run((id) => app.api.playstate(id, action === 'pause' ? 'Pause' : 'Stop')).then(
+            (ok) => ok && toast('Einschlaf-Timer: Wiedergabe angehalten.'),
+          );
+        }
+      }
+    }
+    paintSleep();
+  }, 1000);
+
   // ---------- Anzeige ----------
 
   function setPaused(paused) {
@@ -128,6 +276,7 @@ export function initRemoteView(app) {
       np.pos.textContent = np.dur.textContent = '0:00';
     }
 
+    renderStreams(session);
     setPaused(!item || Boolean(state.IsPaused));
     $('#ico-vol').hidden = Boolean(state.IsMuted);
     $('#ico-muted').hidden = !state.IsMuted;
@@ -174,31 +323,38 @@ export function initRemoteView(app) {
   async function poll() {
     clearTimeout(pollTimer);
     pollTimer = null;
-    if (!active || !app.api) return;
+    const wanted = () => (active || sleepNeedsPolling()) && app.api;
+    if (!wanted()) return;
     if (app.session && document.visibilityState === 'visible') await refresh();
-    if (active) pollTimer = setTimeout(poll, failures ? retryDelay(failures) : POLL_INTERVAL);
+    if (wanted() && !pollTimer) pollTimer = setTimeout(poll, failures ? retryDelay(failures) : POLL_INTERVAL);
   }
 
   function startPolling() {
     active = true;
     failures = 0;
     poll();
+    loadSleep();
   }
 
   function stopPolling() {
     active = false;
-    clearTimeout(pollTimer);
-    pollTimer = null;
     showConnection(null);
+    if (!sleepNeedsPolling()) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (active && document.visibilityState === 'visible') poll();
+    if (document.visibilityState !== 'visible') return;
+    poll();
+    if (active) loadSleep();
   });
 
   $('#btn-retry').addEventListener('click', poll);
 
   paintSlider();
+  paintSleep();
 
   return { onShow: startPolling, onHide: stopPolling };
 }

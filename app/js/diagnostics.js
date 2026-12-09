@@ -12,12 +12,8 @@ const queue = [];
 /** Fragt beim Plugin nach, ob das Protokoll eingeschaltet ist, und startet es gegebenenfalls. */
 export async function initDiagnostics(jellyfinApi) {
   api = jellyfinApi;
-  try {
-    const info = await api.getPluginInfo();
-    enabled = Boolean(info?.Diagnostics);
-  } catch {
-    enabled = false; // kein Plugin installiert
-  }
+  enabled = Boolean((await jellyfinApi.pluginInfo())?.Diagnostics); // null = kein Plugin installiert
+  if (api !== jellyfinApi) return; // inzwischen abgemeldet oder neu verbunden
   clearInterval(timer);
   if (enabled) {
     timer = setInterval(flush, 3000);

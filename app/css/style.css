@@ -424,6 +424,29 @@ p { margin: 0; }
 }
 .key:active { transform: scale(0.95); background: var(--surface-3); color: var(--text); }
 
+.key-row .key span { max-width: 100%; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.key-row .key .key__wrap { white-space: normal; text-align: center; line-height: 1.15; } /* „Einschlaf-Timer“ bricht am Bindestrich um */
+.key.is-on { color: var(--accent); border-color: var(--accent); }
+
+/* Wiedergabe-Optionen: Die Auswahlfelder liegen unsichtbar über der Taste – ein Tipp öffnet die Auswahl des Systems. */
+.key-row--options { grid-template-columns: repeat(4, 1fr); }
+.key--select { position: relative; cursor: pointer; }
+.key--select select {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px; /* verhindert Auto-Zoom in iOS Safari */
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.key--select.is-disabled { opacity: 0.45; cursor: default; }
+.key--select.is-disabled select { cursor: default; }
+.hint { font-size: 0.8rem; text-align: center; margin-top: -8px; }
+
 /* ---------- Menü ---------- */
 .menu-section { display: flex; flex-direction: column; gap: 10px; }
 .menu-section + .menu-section { margin-top: 18px; }

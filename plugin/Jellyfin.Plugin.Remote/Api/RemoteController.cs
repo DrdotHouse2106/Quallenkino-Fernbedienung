@@ -123,6 +123,7 @@ public class RemoteController : ControllerBase
             ServerName = _applicationHost.FriendlyName,
             AppPath = "remote/",
             Diagnostics = config?.EnableDiagnostics ?? false,
+            SleepTimer = true,
         };
     }
 

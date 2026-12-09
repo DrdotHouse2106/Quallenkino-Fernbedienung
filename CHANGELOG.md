@@ -5,6 +5,8 @@ Die Einträge unter einer Versionsnummer erscheinen beim Release automatisch in 
 
 ## 1.4.0
 
+- Neu: Einschlaf-Timer (15, 30, 45, 60, 90 Min. oder „Bis zum Ende der Folge“). Das Plugin führt ihn am Server – er greift auch, wenn das Handy schläft oder die Fernbedienung geschlossen ist. Ohne Plugin läuft er nur in der App, mit Hinweis
+- Neu: Ton und Untertitel des laufenden Titels wählen, Taste „Nächste Folge“
 - Verbindungsabbruch ist sichtbar: Hinweis „Keine Verbindung“ in der Fernbedienung, es wird automatisch in wachsenden Abständen neu versucht (2, 4, 8, höchstens 15 Sekunden) oder sofort per „Jetzt versuchen“
 - Anfragen an den Server haben ein Zeitlimit (10 Sekunden) und hängen nicht mehr endlos
 - Die laufende Aktualisierung überlappt sich nicht mehr: Die nächste Abfrage startet erst, wenn die vorige beendet ist
