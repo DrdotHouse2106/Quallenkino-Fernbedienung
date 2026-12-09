@@ -1,10 +1,11 @@
 /**
  * Fernbedienung: Steuerkreuz, Wiedergabetasten, Lautstärke und
- * eine regelmäßig aktualisierte „Läuft gerade“-Anzeige.
+ * eine laufend aktualisierte „Läuft gerade“-Anzeige.
  */
 
 import { ApiError, TICKS_PER_SECOND } from '../api.js';
 import { $, formatTicks, itemSubtitle, throttle, showError } from '../ui.js';
+import { retryDelay } from '../logic.js';
 
 const POLL_INTERVAL = 2000;
 
@@ -22,7 +23,13 @@ export function initRemoteView(app) {
     dur: $('#np-dur'),
   };
 
+  const connection = $('#connection-lost');
+  const connectionText = $('#connection-lost-text');
+
+  let active = false; // Ansicht sichtbar → laufend aktualisieren
   let pollTimer = null;
+  let pending = null; // laufende Abfrage – es läuft nie mehr als eine gleichzeitig
+  let failures = 0; // Fehlschläge in Folge
   let volumeLockedUntil = 0; // verhindert, dass das Polling den Regler beim Ziehen zurücksetzt
 
   /** Führt eine Aktion für das Zielgerät aus und zeigt Fehler an. */
@@ -39,7 +46,7 @@ export function initRemoteView(app) {
       run((id) => app.api.sendGeneralCommand(id, cmd));
     } else if (play) {
       if (play === 'PlayPause') setPaused(!$('#ico-pause').hidden);
-      run((id) => app.api.playstate(id, play)).then(() => setTimeout(refresh, 500));
+      run((id) => app.api.playstate(id, play)).then(() => setTimeout(() => active && refresh(), 500));
     } else if (seek) {
       run(() => seekBy(Number(seek)));
     }
@@ -131,30 +138,65 @@ export function initRemoteView(app) {
     }
   }
 
-  async function refresh() {
-    if (!app.session || document.visibilityState !== 'visible') return;
-    try {
-      render(await app.resolveSession());
-      sessionUpdatedAt = Date.now();
-    } catch {
-      // Netzwerkfehler beim Polling still ignorieren – der nächste Versuch folgt gleich.
+  /** Zeigt bzw. verbirgt den Hinweis „Keine Verbindung“. */
+  function showConnection(err) {
+    connection.hidden = !err;
+    if (err) {
+      connectionText.textContent = err.message;
+      app.markOnline(false);
     }
   }
 
+  /** Fragt den Stand des Zielgeräts ab. Läuft schon eine Abfrage, wird auf sie gewartet statt eine zweite zu starten. */
+  function refresh() {
+    pending ??= (async () => {
+      try {
+        render(await app.resolveSession());
+        sessionUpdatedAt = Date.now();
+        failures = 0;
+        showConnection(null);
+      } catch (err) {
+        if (err.status === 401 || !app.api) return; // Anmeldung abgelaufen – die App wechselt zur Anmeldung
+        failures += 1;
+        showConnection(err);
+      } finally {
+        pending = null;
+      }
+    })();
+    return pending;
+  }
+
+  /**
+   * Aktualisiert laufend: Die nächste Abfrage startet erst, wenn die vorige beendet ist.
+   * Nach Fehlschlägen wird in wachsenden Abständen neu versucht (2, 4, 8, höchstens 15 Sekunden).
+   * Im Hintergrund (Seite nicht sichtbar) ruht die Abfrage.
+   */
+  async function poll() {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+    if (!active || !app.api) return;
+    if (app.session && document.visibilityState === 'visible') await refresh();
+    if (active) pollTimer = setTimeout(poll, failures ? retryDelay(failures) : POLL_INTERVAL);
+  }
+
   function startPolling() {
-    stopPolling();
-    refresh();
-    pollTimer = setInterval(refresh, POLL_INTERVAL);
+    active = true;
+    failures = 0;
+    poll();
   }
 
   function stopPolling() {
-    clearInterval(pollTimer);
+    active = false;
+    clearTimeout(pollTimer);
     pollTimer = null;
+    showConnection(null);
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (pollTimer && document.visibilityState === 'visible') refresh();
+    if (active && document.visibilityState === 'visible') poll();
   });
+
+  $('#btn-retry').addEventListener('click', poll);
 
   paintSlider();
 

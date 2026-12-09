@@ -1,5 +1,8 @@
 import { APP_VERSION } from './version.js';
 import { log as diagnosticsLog } from './diagnostics.js';
+import { ApiError } from './logic.js';
+
+export { ApiError, normalizeServerUrl, TICKS_PER_SECOND } from './logic.js';
 
 /**
  * Schlanker Client für die Jellyfin-REST-API.
@@ -9,35 +12,8 @@ import { log as diagnosticsLog } from './diagnostics.js';
 const CLIENT_NAME = 'Jellyfin Remote';
 const CLIENT_VERSION = APP_VERSION;
 
-/** Jellyfin rechnet Zeiten in "Ticks" (100 ns). */
-export const TICKS_PER_SECOND = 10_000_000;
-
-export class ApiError extends Error {
-  constructor(message, status = 0) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-  }
-}
-
-/**
- * Bereinigt eine eingegebene Server-URL:
- * ergänzt fehlendes Protokoll und entfernt abschließende Schrägstriche.
- */
-export function normalizeServerUrl(input) {
-  let url = String(input ?? '').trim();
-  if (!url) throw new ApiError('Bitte eine Server-URL eingeben.');
-  // Ohne Angabe HTTPS annehmen – Zugangsdaten sollen nie versehentlich unverschlüsselt übertragen werden.
-  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new ApiError('Die Server-URL ist ungültig.');
-  }
-  return (parsed.origin + parsed.pathname).replace(/\/+$/, '');
-}
+/** So lange darf eine Anfrage dauern, bevor sie abgebrochen wird. */
+const REQUEST_TIMEOUT = 10_000;
 
 /** Ermittelt einen lesbaren Gerätenamen für das Jellyfin-Dashboard. */
 function detectDeviceName() {
@@ -85,8 +61,11 @@ export class JellyfinApi {
       (token ? `, Token="${token}"` : '');
   }
 
-  /** Zentrale Request-Funktion. Gibt JSON, Text oder null (204) zurück. */
-  async request(path, { method = 'GET', query, body, signal } = {}) {
+  /**
+   * Zentrale Request-Funktion. Gibt JSON, Text oder null (204) zurück.
+   * Antwortet der Server nicht innerhalb von `timeout` ms, wird die Anfrage abgebrochen.
+   */
+  async request(path, { method = 'GET', query, body, signal, timeout = REQUEST_TIMEOUT } = {}) {
     const url = new URL(this.serverUrl + path);
     for (const [key, value] of Object.entries(query ?? {})) {
       if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, value);
@@ -95,34 +74,50 @@ export class JellyfinApi {
     const headers = { Authorization: this.authHeader, Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
+    // Eigener AbortController: bricht bei Zeitüberschreitung ab und reicht einen Abbruch des Aufrufers weiter.
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeout);
+    const forwardAbort = () => controller.abort();
+    if (signal?.aborted) controller.abort();
+    else signal?.addEventListener('abort', forwardAbort, { once: true });
+
     const startedAt = performance.now();
-    let response;
     try {
-      response = await fetch(url, {
+      const response = await fetch(url, {
         method,
         headers,
         body: body !== undefined ? JSON.stringify(body) : undefined,
-        signal,
+        signal: controller.signal,
         cache: 'no-store',
       });
+
+      // Diagnose: Befehle protokollieren (ohne die ständige Abfrage der Sitzungen und das Protokoll selbst).
+      if (method !== 'GET' && !path.startsWith('/JellyfinRemote/Diagnostics')) {
+        diagnosticsLog(`${method} ${path.replace(/[0-9a-f]{32}/g, '…')}${url.search} → ${response.status} (${Math.round(performance.now() - startedAt)} ms)`);
+      }
+
+      if (!response.ok) {
+        if (response.status === 401) this.onUnauthorized?.();
+        throw new ApiError(statusMessage(response.status), response.status);
+      }
+      if (response.status === 204) return null;
+
+      const type = response.headers.get('content-type') ?? '';
+      // Den Inhalt noch innerhalb des Zeitlimits lesen (await), nicht erst danach.
+      return await (type.includes('json') ? response.json() : response.text());
     } catch (err) {
+      if (err instanceof ApiError) throw err;
+      if (timedOut) throw new ApiError('Zeitüberschreitung – der Server antwortet nicht.');
       if (err.name === 'AbortError') throw err;
       throw new ApiError(networkMessage(this.serverUrl));
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', forwardAbort);
     }
-
-    // Diagnose: Befehle protokollieren (ohne die ständige Abfrage der Sitzungen und das Protokoll selbst).
-    if (method !== 'GET' && !path.startsWith('/JellyfinRemote/Diagnostics')) {
-      diagnosticsLog(`${method} ${path.replace(/[0-9a-f]{32}/g, '…')}${url.search} → ${response.status} (${Math.round(performance.now() - startedAt)} ms)`);
-    }
-
-    if (!response.ok) {
-      if (response.status === 401) this.onUnauthorized?.();
-      throw new ApiError(statusMessage(response.status), response.status);
-    }
-    if (response.status === 204) return null;
-
-    const type = response.headers.get('content-type') ?? '';
-    return type.includes('json') ? response.json() : response.text();
   }
 
   // ---------- System & Anmeldung ----------

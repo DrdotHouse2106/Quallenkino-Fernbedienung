@@ -2,7 +2,7 @@
  * Kleine, wiederverwendbare UI-Hilfsfunktionen.
  */
 
-import { TICKS_PER_SECOND } from './api.js';
+export { formatTicks, itemSubtitle } from './logic.js';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 
@@ -50,25 +50,6 @@ export function throttle(fn, wait = 150) {
       }, remaining);
     }
   };
-}
-
-/** Formatiert Jellyfin-Ticks als m:ss bzw. h:mm:ss. */
-export function formatTicks(ticks = 0) {
-  const total = Math.max(0, Math.floor(ticks / TICKS_PER_SECOND));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = String(total % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
-}
-
-/** Untertitel für ein Medienelement, z. B. "Serie · S01E03" oder "2019 · Film". */
-export function itemSubtitle(item) {
-  if (item.Type === 'Episode') {
-    const pad = (n) => String(n ?? 0).padStart(2, '0');
-    const code = item.ParentIndexNumber != null ? `S${pad(item.ParentIndexNumber)}E${pad(item.IndexNumber)}` : '';
-    return [item.SeriesName, code].filter(Boolean).join(' · ');
-  }
-  return [item.ProductionYear, 'Film'].filter(Boolean).join(' · ');
 }
 
 // ---------- Toast-Benachrichtigungen ----------

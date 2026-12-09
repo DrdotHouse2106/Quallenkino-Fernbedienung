@@ -6,6 +6,7 @@
 import { JellyfinApi, ApiError, isNativeApp, normalizeServerUrl } from './api.js';
 import { loadConfig, saveConfig, clearConfig, getDeviceId } from './storage.js';
 import { $, toast } from './ui.js';
+import { findTargetSession } from './logic.js';
 import { initSetupView } from './views/setup.js';
 import { initSessionsView } from './views/sessions.js';
 import { initRemoteView } from './views/remote.js';
@@ -83,11 +84,14 @@ const app = {
     // Gezielt nur das Zielgerät abfragen statt alle 2 s die komplette Sitzungsliste.
     const deviceId = this.config.targetDeviceId;
     const sessions = await this.api.getSessions(deviceId ? { deviceId } : {});
-    const found =
-      sessions.find((s) => s.DeviceId && s.DeviceId === this.config.targetDeviceId) ??
-      sessions.find((s) => s.Id === this.session?.Id) ??
-      null;
+    return this.applySession(findTargetSession(sessions, deviceId, this.session?.Id));
+  },
 
+  /** Statuspunkt in der Kopfzeile: true = erreichbar, false = nicht erreichbar. */
+  markOnline: (online) => setOnline(online),
+
+  /** Übernimmt den aktuellen Stand des Zielgeräts (null = nicht gefunden). */
+  applySession(found) {
     setOnline(Boolean(found));
     if (found) {
       this.session = found;

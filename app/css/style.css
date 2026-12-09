@@ -284,6 +284,11 @@ p { margin: 0; }
 .status-box.is-ok { background: rgba(60, 207, 145, 0.12); color: var(--success); }
 .status-box.is-error { background: rgba(255, 93, 108, 0.12); color: var(--danger); }
 
+/* Hinweis „Keine Verbindung“ in der Fernbedienung */
+.connection-lost { display: flex; align-items: center; gap: 12px; }
+.connection-lost__text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.connection-lost .btn { min-height: 40px; padding: 0 12px; font-size: 0.85rem; color: var(--text); white-space: nowrap; }
+
 /* ---------- Sitzungsliste ---------- */
 .session-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 

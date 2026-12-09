@@ -3,6 +3,12 @@
 Die Einträge unter einer Versionsnummer erscheinen beim Release automatisch in Jellyfin
 (Dashboard → Plugins → Jellyfin Remote → Versionsverlauf).
 
+## 1.4.0
+
+- Verbindungsabbruch ist sichtbar: Hinweis „Keine Verbindung“ in der Fernbedienung, es wird automatisch in wachsenden Abständen neu versucht (2, 4, 8, höchstens 15 Sekunden) oder sofort per „Jetzt versuchen“
+- Anfragen an den Server haben ein Zeitlimit (10 Sekunden) und hängen nicht mehr endlos
+- Die laufende Aktualisierung überlappt sich nicht mehr: Die nächste Abfrage startet erst, wenn die vorige beendet ist
+
 ## 1.3.9
 
 - Sicherheit: Abmelden in Jellyfin Web meldet auch die Fernbedienung in diesem Browser ab (ihr eigenes Token wird widerrufen und gelöscht)

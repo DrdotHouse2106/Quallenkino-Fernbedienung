@@ -24,6 +24,7 @@
   <!-- Alle Module gleichzeitig laden statt nacheinander -->
   <link rel="modulepreload" href="js/app.js">
   <link rel="modulepreload" href="js/api.js">
+  <link rel="modulepreload" href="js/logic.js">
   <link rel="modulepreload" href="js/storage.js">
   <link rel="modulepreload" href="js/ui.js">
   <link rel="modulepreload" href="js/version.js">
@@ -148,6 +149,16 @@
 
       <!-- 3) Fernbedienung -->
       <section class="view view--remote" id="view-remote" hidden>
+        <!-- Hinweis bei Verbindungsabbruch; es wird automatisch neu versucht -->
+        <div class="status-box is-error connection-lost" id="connection-lost" role="alert" hidden>
+          <span class="connection-lost__text">
+            <strong>Keine Verbindung</strong>
+            <span id="connection-lost-text"></span>
+            <span>Es wird automatisch neu versucht.</span>
+          </span>
+          <button class="btn btn--ghost" id="btn-retry" type="button">Jetzt versuchen</button>
+        </div>
+
         <article class="now-playing" id="now-playing">
           <div class="now-playing__art" id="np-art"></div>
           <div class="now-playing__info">

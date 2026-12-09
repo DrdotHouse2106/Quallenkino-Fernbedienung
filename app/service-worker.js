@@ -23,6 +23,7 @@ const APP_SHELL = [
   './js/version.js',
   './js/diagnostics.js',
   './js/api.js',
+  './js/logic.js',
   './js/storage.js',
   './js/ui.js',
   './js/views/setup.js',

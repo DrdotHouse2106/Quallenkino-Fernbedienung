@@ -2,8 +2,10 @@
   "name": "jellyfin-remote",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Fernbedienung und Mediathek-Browser für Jellyfin – als PWA und native iOS-App (Capacitor).",
   "scripts": {
+    "test": "node --test",
     "serve": "http-server app -p 8080 -c-1",
     "ios:add": "npx cap add ios && npm run ios:configure && npm run ios:assets",
     "ios:configure": "node scripts/ios-configure.mjs",
