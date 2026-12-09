@@ -56,6 +56,8 @@ jobs:
           sed -i "s/APP_VERSION = '[^']*'/APP_VERSION = '$V'/" app/js/version.js
           sed -i "s/const CACHE_NAME = 'jellyfin-remote-[^']*'/const CACHE_NAME = 'jellyfin-remote-$V'/" app/service-worker.js
           sed -i "s#<Version>[^<]*</Version>#<Version>$V</Version>#" plugin/Jellyfin.Plugin.Remote/Jellyfin.Plugin.Remote.csproj
+          # package.json und package-lock.json tragen dieselbe Nummer (tests/version.test.js prüft das).
+          npm version "$V" --no-git-tag-version --allow-same-version
           grep -n "APP_VERSION =" app/js/version.js
           grep -n "CACHE_NAME =" app/service-worker.js
 
@@ -135,7 +137,7 @@ jobs:
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add jellyfin-repository.json app/js/version.js app/service-worker.js plugin/Jellyfin.Plugin.Remote/Jellyfin.Plugin.Remote.csproj
+          git add jellyfin-repository.json app/js/version.js app/service-worker.js plugin/Jellyfin.Plugin.Remote/Jellyfin.Plugin.Remote.csproj package.json package-lock.json
           git commit -m "Release ${{ steps.version.outputs.version }}"
           # Bei einem Tag-Build kann main schon weiter sein – dann den Release-Commit auf main setzen und erneut pushen.
           for attempt in 1 2 3; do

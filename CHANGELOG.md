@@ -13,6 +13,7 @@ Die Einträge unter einer Versionsnummer erscheinen beim Release automatisch in 
 - Suche findet auch Serien; ein Tipp spielt die nächste ungesehene Folge
 - Behoben: Die Symbole für Wiedergabe/Pause und Stumm wechseln jetzt mit dem Zustand
 - Barrierefreiheit: sichtbarer Fokusrahmen bei Tastaturbedienung, aktiver Bereich und Verbindungszustand werden Vorleseprogrammen angesagt, Tasten nennen ihren Zustand
+- Für Entwickler: Tests (`npm test`) und Prüfung bei jedem Push; `package.json` trägt dieselbe Version wie Plugin und App; englisches README auf dem Stand des deutschen
 - Verbindungsabbruch ist sichtbar: Hinweis „Keine Verbindung“ in der Fernbedienung, es wird automatisch in wachsenden Abständen neu versucht (2, 4, 8, höchstens 15 Sekunden) oder sofort per „Jetzt versuchen“
 - Anfragen an den Server haben ein Zeitlimit (10 Sekunden) und hängen nicht mehr endlos
 - Die laufende Aktualisierung überlappt sich nicht mehr: Die nächste Abfrage startet erst, wenn die vorige beendet ist

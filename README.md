@@ -22,6 +22,7 @@ Die App lässt sich auf drei Arten nutzen:
 - **Ton, Untertitel, nächste Folge** – Tonspur und Untertitel des laufenden Titels wählen, zur nächsten Folge springen.
 - **Einschlaf-Timer** – pausiert die Wiedergabe nach 15, 30, 45, 60 oder 90 Minuten oder stoppt sie nach der laufenden Folge („Bis zum Ende der Folge“). Mit dem Plugin läuft der Timer am Server und greift auch, wenn das Handy schläft; ohne Plugin läuft er nur in der App (siehe [Häufige Probleme](#häufige-probleme)).
 - **Läuft gerade** – Titel, Cover und Fortschritt des aktuellen Mediums, alle 2 Sekunden aktualisiert; dazwischen läuft die Zeitanzeige von selbst weiter.
+- **Verbindungsabbruch sichtbar** – ein Hinweis „Keine Verbindung“ erscheint, die App versucht es von selbst in wachsenden Abständen neu (2, 4, 8, höchstens 15 Sekunden) oder sofort über „Jetzt versuchen“. Anfragen brechen nach 10 Sekunden ab.
 - **Menü** – Bereiche (Startseite, Suche, Einstellungen) und Bibliotheken (Filme, Serien, Live-TV …) direkt auf dem Fernseher öffnen. Mit der TV-App **[Quallenkino](https://github.com/DrdotHouse2106/Jellyfin-TV-Client)** (Android TV / Fire TV) zusätzlich TV-Programm, Aufnahmen und Zeitplan sowie die **Apps des Fernsehers** (Netflix, YouTube, Mediatheken …) und seine **Einstellungen** (WLAN, Bluetooth, Bild, Ton) – ohne Umweg über das Menü des Sticks.
 - **PWA** – installierbar, App-Struktur wird per Service Worker offline zwischengespeichert.
 
@@ -31,15 +32,16 @@ Die App lässt sich auf drei Arten nutzen:
 ├── app/                          Die eigentliche App (HTML, CSS, JavaScript)
 │   ├── index.html · manifest.json · service-worker.js
 │   ├── css/ · icons/
-│   └── js/                       app.js · api.js · storage.js · ui.js · views/
+│   └── js/                       app.js · api.js · logic.js (reine Logik, getestet) · storage.js · ui.js · views/
 ├── plugin/Jellyfin.Plugin.Remote/  Jellyfin-Plugin (C#, .NET 10)
 │   ├── Plugin.cs                 Plugin-Definition und Einstellungsseite
-│   ├── Api/RemoteController.cs   liefert die App unter /remote/ aus
+│   ├── Api/                      liefert die App unter /remote/ aus, Einschlaf-Timer, Diagnose
 │   ├── Middleware/               ergänzt den Web-Client um den Fernbedienungs-Link
 │   ├── Configuration/            Einstellungen und Einstellungsseite (mit QR-Codes)
 │   └── Web/                      Kopfzeilen-Skript, QR-Code-Bibliothek
 ├── jellyfin-repository.json      Plugin-Repository für Jellyfin
-├── .github/workflows/            baut das Plugin bei jedem Release
+├── tests/                        Tests der reinen Logik (npm test)
+├── .github/workflows/            Prüfung bei jedem Push, Plugin-Release bei einem Tag
 ├── capacitor.config.json         Konfiguration der iPhone-App
 ├── scripts/ios-configure.mjs     ergänzt das iOS-Projekt (URL-Schema)
 └── resources/                    App-Icon und Startbildschirm (iOS)
@@ -92,6 +94,10 @@ git push origin v1.0.1
 ```
 
 Alternativ unter **Actions → Plugin-Release → Run workflow** eine Version eingeben.
+
+Der Workflow schreibt die Versionsnummer an alle Stellen: `app/js/version.js`, den Offline-Speicher (`CACHE_NAME`), die Plugin-Projektdatei sowie `package.json` und `package-lock.json`. Von Hand muss nichts hochgezählt werden; `tests/version.test.js` prüft, dass alle Stellen übereinstimmen.
+
+Bei jedem Push prüft außerdem [`.github/workflows/ci.yml`](.github/workflows/ci.yml): Tests (`npm test`), Syntax aller JavaScript-Dateien und ob das Plugin baut. Ein Release entsteht dabei nicht.
 
 ### Manuell installieren (ohne Repository)
 
@@ -155,7 +161,7 @@ npm test             # Tests der reinen Logik (node --test, ohne zusätzliche Pa
 
 Danach `http://<IP-des-Rechners>:8080` öffnen. Über reines HTTP funktioniert alles außer dem Offline-Cache. Wird die App über HTTPS ausgeliefert, muss auch Jellyfin per HTTPS erreichbar sein (Browser blockieren sonst die Anfragen – „Mixed Content“).
 
-Nach Änderungen an den App-Dateien die Konstante `CACHE_NAME` in `app/service-worker.js` erhöhen, damit installierte PWAs die neue Version laden.
+Nach Änderungen an den App-Dateien die Konstante `CACHE_NAME` in `app/service-worker.js` erhöhen, damit installierte PWAs die neue Version laden (ein Release erledigt das automatisch).
 
 ## Verwendete Jellyfin-Endpunkte
 
@@ -283,6 +289,10 @@ Hürden, auf die man bei Installation und Nutzung typischerweise stößt – jew
 - *Ursache:* Meist blockiert der Reverse-Proxy die Live-Verbindung (WebSocket), seltener schläft das Gerät oder der Browser-Tab ist im Hintergrund.
 - *Lösung:* Siehe [Gerät „nicht steuerbar“?](#gerät-nicht-steuerbar) – bei Nginx den `location /socket`-Block ergänzen. Den Jellyfin-Tab am gesteuerten Gerät im Vordergrund lassen.
 
+**Hinweis „Keine Verbindung“ in der Fernbedienung**
+- *Ursache:* Der Server hat nicht geantwortet (WLAN weg, Server startet neu, Anfrage nach 10 Sekunden abgebrochen).
+- *Lösung:* Die Fernbedienung versucht es von selbst neu; „Jetzt versuchen“ fragt sofort ab. Der Hinweis verschwindet, sobald der Server wieder antwortet.
+
 **Suchergebnisse erscheinen auf dem Handy statt auf dem Fernseher**
 - *Lösung:* In der Suche der Fernbedienung den Schalter **„Auf dem Fernseher anzeigen“** einschalten. Dann wird der Suchbegriff an das Zielgerät übertragen, und auf dem Handy bleibt ein kleines Steuerkreuz.
 
@@ -326,7 +336,7 @@ Hürden, auf die man bei Installation und Nutzung typischerweise stößt – jew
 - Links mit `?server=…` übernimmt die Web-App nur, wenn sie auf den eigenen Server zeigen; die iPhone-App fragt bei `jellyfinremote://connect?server=…` vorher nach. So kann niemand per präpariertem Link eine fremde Server-Adresse unterschieben.
 - Wird eine Server-Adresse ohne `http://` bzw. `https://` eingegeben, nimmt die App **HTTPS** an.
 - Für den Zugriff von außen ist **HTTPS Pflicht**, sonst würden Passwort und Token unverschlüsselt übertragen.
-- Die vom Plugin ausgelieferten Dateien (`/remote/…`, `/JellyfinRemote/…`) sind ohne Anmeldung abrufbar – sie enthalten nur die App selbst, keine Daten deines Servers. Auch `GET /JellyfinRemote/Info` verrät keine Einstellungen (etwa die öffentliche Server-Adresse). Alles Weitere erfordert die normale Jellyfin-Anmeldung.
+- Die vom Plugin ausgelieferten Dateien (`/remote/…`, `/JellyfinRemote/…`) sind ohne Anmeldung abrufbar – sie enthalten nur die App selbst, keine Daten deines Servers. Auch `GET /JellyfinRemote/Info` verrät keine Einstellungen (etwa die öffentliche Server-Adresse). Alles Weitere, auch der Einschlaf-Timer, erfordert die normale Jellyfin-Anmeldung.
 - Der Release-Workflow baut genau den gepushten Tag, übernimmt die Versionsangabe nur geprüft (Schutz vor eingeschleustem Shell-Code) und nutzt GitHub Actions in fest angegebenen Versionen (Commit-SHA). Auch die Werkzeuge für App-Bau und lokalen Test (`@capacitor/assets`, `http-server`) sind mit fester Version in `package.json` eingetragen statt per `npx` nachgeladen.
 - Das Diagnoseprotokoll schreibt nur die Seite ohne Parameter mit, keine Suchbegriffe und keine per SendString übertragenen Texte.
 
