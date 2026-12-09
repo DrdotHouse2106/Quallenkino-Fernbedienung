@@ -5,6 +5,7 @@ Die Einträge unter einer Versionsnummer erscheinen beim Release automatisch in 
 
 ## 1.4.0
 
+- Farben wie die übrigen Quallenkino-Oberflächen (Violett `#7f76d6` nach Blau `#2e96e0`, gleicher dunkler Hintergrund) statt der klassischen Jellyfin-Farben; App-Symbol und Startbild passend dazu
 - Neu: Einschlaf-Timer (15, 30, 45, 60, 90 Min. oder „Bis zum Ende der Folge“). Das Plugin führt ihn am Server – er greift auch, wenn das Handy schläft oder die Fernbedienung geschlossen ist. Ohne Plugin läuft er nur in der App, mit Hinweis
 - Neu: Ton und Untertitel des laufenden Titels wählen, Taste „Nächste Folge“
 - Der Server meldet Änderungen am Zielgerät jetzt über seine Live-Verbindung (WebSocket); die Abfrage alle 2 Sekunden bleibt als Rückfall und läuft sonst nur noch alle 15 Sekunden zur Sicherheit. Im Hintergrund ruht beides

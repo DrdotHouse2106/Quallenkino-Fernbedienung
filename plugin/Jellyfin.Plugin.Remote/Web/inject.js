@@ -294,13 +294,13 @@
             style.id = 'jellyfinRemoteFocusStyle';
             style.textContent =
                 // Allgemein: deutlicher Rahmen um das ausgewählte Element
-                'html.jfr-remote-nav :focus:not(.card *) { outline: 3px solid #00a4dc !important; outline-offset: 2px !important; border-radius: 6px; }' +
+                'html.jfr-remote-nav :focus:not(.card *) { outline: 3px solid #2e96e0 !important; outline-offset: 2px !important; border-radius: 6px; }' +
                 // Kacheln: Rahmen um das ganze Bild statt um den Titeltext
                 'html.jfr-remote-nav .card :focus { outline: none !important; }' +
                 // Kacheln: Rahmen als Ebene innerhalb des Bildes – wird von Reihen mit overflow:hidden nicht abgeschnitten
                 'html.jfr-remote-nav .card:focus-within .cardScalable { position: relative; }' +
                 'html.jfr-remote-nav .card:focus-within .cardScalable::after { content: ""; position: absolute; inset: 0; ' +
-                'border: 4px solid #00a4dc; border-radius: 8px; box-shadow: inset 0 0 0 2px rgba(0,0,0,.35); ' +
+                'border: 4px solid #2e96e0; border-radius: 8px; box-shadow: inset 0 0 0 2px rgba(0,0,0,.35); ' +
                 'pointer-events: none; z-index: 5; }';
             document.head.appendChild(style);
         }

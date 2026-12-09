@@ -2,9 +2,9 @@
   "appId": "com.example.jellyfinremote",
   "appName": "Jellyfin Remote",
   "webDir": "app",
-  "backgroundColor": "#0b0d12",
+  "backgroundColor": "#0b0e14",
   "ios": {
     "contentInset": "never",
-    "backgroundColor": "#0b0d12"
+    "backgroundColor": "#0b0e14"
   }
 }

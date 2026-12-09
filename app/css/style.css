@@ -4,15 +4,15 @@
    ========================================================================== */
 
 :root {
-  --bg: #0b0d12;
-  --surface: #141821;
-  --surface-2: #1c212d;
+  --bg: #0b0e14;
+  --surface: #161b24;
+  --surface-2: #1f2633;
   --surface-3: #252b39;
   --border: rgba(255, 255, 255, 0.07);
   --text: #e9ecf2;
-  --muted: #8b93a7;
-  --accent: #00a4dc;
-  --accent-2: #aa5cc3;
+  --muted: #a9b1c2;
+  --accent: #2e96e0;
+  --accent-2: #7f76d6;
   --accent-grad: linear-gradient(135deg, var(--accent-2), var(--accent));
   --danger: #ff5d6c;
   --success: #3ccf91;
@@ -226,7 +226,7 @@ p { margin: 0; }
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0, 164, 220, 0.2); }
+.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(46, 150, 224, 0.2); }
 .input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .input-wrap { position: relative; display: block; }
@@ -473,7 +473,7 @@ p { margin: 0; }
 }
 .transport__btn .ico { width: 30px; height: 30px; }
 .transport__btn:active { transform: scale(0.9); background: var(--surface-3); }
-.transport__btn--main { width: 76px; height: 76px; border: 0; background: var(--accent-grad); color: #fff; box-shadow: 0 10px 30px rgba(0, 164, 220, 0.3); }
+.transport__btn--main { width: 76px; height: 76px; border: 0; background: var(--accent-grad); color: #fff; box-shadow: 0 10px 30px rgba(46, 150, 224, 0.3); }
 .transport__btn--main .ico { width: 34px; height: 34px; }
 .transport__btn--small { width: 48px; height: 48px; }
 .transport__btn--small .ico { width: 20px; height: 20px; }

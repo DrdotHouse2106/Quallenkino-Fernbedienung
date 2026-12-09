@@ -9,7 +9,7 @@
     "serve": "http-server app -p 8080 -c-1",
     "ios:add": "npx cap add ios && npm run ios:configure && npm run ios:assets",
     "ios:configure": "node scripts/ios-configure.mjs",
-    "ios:assets": "capacitor-assets generate --ios --assetPath resources --iconBackgroundColor '#0b0d12' --splashBackgroundColor '#0b0d12'",
+    "ios:assets": "capacitor-assets generate --ios --assetPath resources --iconBackgroundColor '#0b0e14' --splashBackgroundColor '#0b0e14'",
     "ios:sync": "npx cap sync ios",
     "ios:open": "npx cap open ios",
     "plugin:build": "dotnet publish plugin/Jellyfin.Plugin.Remote -c Release -o plugin/dist"
